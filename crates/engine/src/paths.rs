@@ -117,9 +117,12 @@ pub fn thumbnail_path(clip: &Path) -> Result<PathBuf> {
 }
 
 pub fn game_label(exe_name: &str) -> String {
-    Some(sanitize(exe_stem(exe_name)))
-        .filter(|label| !label.is_empty())
-        .unwrap_or_else(|| DESKTOP_GAME.to_owned())
+    let label = sanitize(exe_stem(exe_name));
+    if label.is_empty() {
+        DESKTOP_GAME.to_owned()
+    } else {
+        label
+    }
 }
 
 pub fn replay_clip_path(root: &Path, game: &str, stamp: &str) -> PathBuf {
