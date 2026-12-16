@@ -237,8 +237,8 @@ audio : GetBuffer → pu64QPCPosition (QPC, 100 ns)
   un segment se supprime dès que plus aucun paquet ne le référence ; les restes d'une session
   précédente sont effacés au démarrage.
 - Nom (STO-03) : `<dossier>/<Jeu>/<Jeu>_<AAAA-MM-JJ_HH-MM-SS>_replay.mp4`, `<Jeu>` = exe du
-  jeu en cours sans `.exe`, "Bureau" s'il n'y en a pas ; suffixe `_2`, `_3`... si deux
-  sauvegardes tombent dans la même seconde. Dossier par défaut : `Vidéos\PalaClips`
+  jeu en cours sans `.exe`, "Bureau" ou "Desktop" (langue de l'app) s'il n'y en a pas ; suffixe
+  `_2`, `_3`... si deux sauvegardes tombent dans la même seconde. Dossier par défaut : `Vidéos\PalaClips`
   (`StorageSettings::clips_dir`).
 - Redémarrage (RPL-07) : `configure` redémarre la capture et vide le tampon si la zone, la
   vidéo, l'audio ou le stockage changent ; une nouvelle durée ne fait que changer la fenêtre.

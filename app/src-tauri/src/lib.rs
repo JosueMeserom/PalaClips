@@ -228,7 +228,7 @@ impl EngineSlot {
         settings_writable: bool,
     ) -> palaclips_engine::Result<Self> {
         let mut config = settings.engine.clone();
-        config.audio.default_names = settings::track_names(settings.language.resolve());
+        config.audio.default_names = settings::default_names(settings.language.resolve());
         let arm = config.replay.arm_on_startup;
         let engine = Engine::start(config.clone())?;
         let handle = engine.handle();
@@ -356,7 +356,7 @@ impl EngineSlot {
     }
 
     fn apply(&self, app: &tauri::AppHandle, mut config: EngineConfig) -> Result<(), Localized> {
-        config.audio.default_names = settings::track_names(self.language());
+        config.audio.default_names = settings::default_names(self.language());
         config.validate()?;
         let previous = self.config().storage;
         self.update(|settings| settings.engine = config.clone())?;
@@ -377,7 +377,7 @@ impl EngineSlot {
     ) -> Result<Language, Localized> {
         let resolved = language.resolve();
         let mut config = self.config();
-        config.audio.default_names = settings::track_names(resolved);
+        config.audio.default_names = settings::default_names(resolved);
         self.update(|settings| {
             settings.language = language;
             settings.engine = config.clone();

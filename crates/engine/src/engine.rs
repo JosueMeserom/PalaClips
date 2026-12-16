@@ -899,7 +899,7 @@ impl Core {
 
     fn game_name(&mut self, exe_name: Option<&str>) -> String {
         let Some(exe_name) = exe_name else {
-            return paths::game_label(None);
+            return self.config.audio.desktop_name().to_owned();
         };
         let key = exe_name.to_lowercase();
         if let Some(name) = self.config.storage.game_names.get(&key) {
