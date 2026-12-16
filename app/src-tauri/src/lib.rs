@@ -509,6 +509,7 @@ impl EngineSlot {
     fn reset(&self, app: &tauri::AppHandle) -> Result<(), Localized> {
         let defaults = settings::Settings::default();
         self.set_hotkeys(app, defaults.hotkeys.clone())?;
+        self.set_language(app, defaults.language)?;
         self.apply(app, defaults.engine.clone())?;
         self.update(|settings| {
             *settings = settings::Settings {
