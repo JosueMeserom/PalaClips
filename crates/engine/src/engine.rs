@@ -899,7 +899,7 @@ impl Core {
 
     fn game_name(&mut self, exe_name: Option<&str>) -> String {
         let Some(exe_name) = exe_name else {
-            return paths::game_label(None);
+            return self.config.audio.desktop_name().to_owned();
         };
         let key = exe_name.to_lowercase();
         if let Some(name) = self.config.storage.game_names.get(&key) {
@@ -1977,6 +1977,31 @@ mod tests {
         let mut renamed = french.clone();
         renamed.audio.game_label = Some("Partie".into());
         assert!(!needs_restart(&french, &renamed));
+    }
+
+    #[test]
+    fn a_clip_without_a_game_follows_the_language_after_a_change() {
+        let (events, _events) = bounded(EVENT_QUEUE);
+        let (commands, _commands) = bounded(COMMAND_QUEUE);
+        let french = EngineConfig::default();
+        let mut english = french.clone();
+        english.audio.default_names.desktop = "Desktop".into();
+        let mut core = Core {
+            config: french.clone(),
+            events,
+            pipeline: None,
+            level_rate: LevelRate::Off,
+            performance: None,
+            commands,
+            calibration: None,
+            recording: None,
+            restart_pending: false,
+        };
+        assert_eq!(core.game_name(None), "Bureau");
+        core.configure(english);
+        assert_eq!(core.game_name(None), "Desktop");
+        core.configure(french);
+        assert_eq!(core.game_name(None), "Bureau");
     }
 
     #[test]

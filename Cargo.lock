@@ -3012,7 +3012,7 @@ dependencies = [
 
 [[package]]
 name = "palaclips-app"
-version = "1.4.2"
+version = "1.4.3"
 dependencies = [
  "palaclips-engine",
  "serde",
@@ -3033,7 +3033,7 @@ dependencies = [
 
 [[package]]
 name = "palaclips-cli"
-version = "1.4.2"
+version = "1.4.3"
 dependencies = [
  "anyhow",
  "clap",
@@ -3049,7 +3049,7 @@ dependencies = [
 
 [[package]]
 name = "palaclips-engine"
-version = "1.4.2"
+version = "1.4.3"
 dependencies = [
  "crossbeam-channel",
  "notify",

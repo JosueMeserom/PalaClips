@@ -4,37 +4,31 @@ on:
   push:
     branches: [main, dev]
   pull_request:
+  schedule:
+    - cron: "17 4 * * 1,4"
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  windows:
-    name: Windows (Rust + front)
+  checks:
+    name: Rust - format et clippy
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
       - name: Toolchain Rust
         run: rustup toolchain install
 
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-
-      - uses: actions/setup-node@v4
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: app/package-lock.json
+          save-if: ${{ github.event_name != 'pull_request' }}
 
       - name: FFmpeg LGPL (DLL + en-têtes)
         shell: pwsh
         run: ./scripts/fetch-ffmpeg.ps1
-
-      - name: Dépendances front
-        working-directory: app
-        run: npm ci
 
       - name: Format
         run: cargo fmt --all -- --check
@@ -42,13 +36,48 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
+  unit:
+    name: Rust - tests
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: Toolchain Rust
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          save-if: ${{ github.event_name != 'pull_request' }}
+
+      - name: FFmpeg LGPL (DLL + en-têtes)
+        shell: pwsh
+        run: ./scripts/fetch-ffmpeg.ps1
+
       - name: Tests
         run: cargo test --workspace
 
-      - name: Front — types et build
+  front:
+    name: Front - types, build et tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Dépendances front
+        working-directory: app
+        run: npm ci
+
+      - name: Types et build
         working-directory: app
         run: npm run build
 
-      - name: Front — textes traduits
+      - name: Tests
         working-directory: app
         run: npm test

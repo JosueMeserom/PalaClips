@@ -213,18 +213,20 @@ pub struct AppTrack {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DefaultTrackNames {
+pub struct DefaultNames {
     pub mix: String,
     pub microphone: String,
     pub game: String,
+    pub desktop: String,
 }
 
-impl Default for DefaultTrackNames {
+impl Default for DefaultNames {
     fn default() -> Self {
         Self {
             mix: "Mix complet".into(),
             microphone: "Micro".into(),
             game: "Jeu".into(),
+            desktop: crate::games::DESKTOP_GAME.into(),
         }
     }
 }
@@ -250,7 +252,7 @@ pub struct AudioSettings {
     pub game_sync_offset_ms: i32,
     pub game_exe: Option<String>,
     #[serde(skip)]
-    pub default_names: DefaultTrackNames,
+    pub default_names: DefaultNames,
 }
 
 impl Default for AudioSettings {
@@ -273,7 +275,7 @@ impl Default for AudioSettings {
             game_label: None,
             game_sync_offset_ms: 0,
             game_exe: None,
-            default_names: DefaultTrackNames::default(),
+            default_names: DefaultNames::default(),
         }
     }
 }
@@ -297,6 +299,10 @@ impl AudioSettings {
             .unwrap_or(&self.default_names.game)
     }
 
+    pub fn desktop_name(&self) -> &str {
+        &self.default_names.desktop
+    }
+
     pub fn same_sources(&self, other: &Self) -> bool {
         self.without_names() == other.without_names()
     }
@@ -306,7 +312,7 @@ impl AudioSettings {
             full_mix_label: None,
             microphone_label: None,
             game_label: None,
-            default_names: DefaultTrackNames::default(),
+            default_names: DefaultNames::default(),
             app_tracks: self
                 .app_tracks
                 .iter()
@@ -714,6 +720,7 @@ mod tests {
         assert_eq!(json["full_mix_label"], serde_json::Value::Null);
         assert_eq!(json["game_label"], "Partie");
         assert_eq!(audio.full_mix_title(), "Full mix");
+        assert_eq!(audio.desktop_name(), "Bureau");
     }
 
     #[test]
@@ -722,6 +729,7 @@ mod tests {
         let mut renamed = audio.clone();
         renamed.microphone_label = Some("Voix".into());
         renamed.default_names.game = "Game".into();
+        renamed.default_names.desktop = "Desktop".into();
         assert!(audio.same_sources(&renamed));
         let mut muted = audio.clone();
         muted.record_microphone = false;
