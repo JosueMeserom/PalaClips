@@ -1980,6 +1980,31 @@ mod tests {
     }
 
     #[test]
+    fn a_clip_without_a_game_follows_the_language_after_a_change() {
+        let (events, _events) = bounded(EVENT_QUEUE);
+        let (commands, _commands) = bounded(COMMAND_QUEUE);
+        let french = EngineConfig::default();
+        let mut english = french.clone();
+        english.audio.default_names.desktop = "Desktop".into();
+        let mut core = Core {
+            config: french.clone(),
+            events,
+            pipeline: None,
+            level_rate: LevelRate::Off,
+            performance: None,
+            commands,
+            calibration: None,
+            recording: None,
+            restart_pending: false,
+        };
+        assert_eq!(core.game_name(None), "Bureau");
+        core.configure(english);
+        assert_eq!(core.game_name(None), "Desktop");
+        core.configure(french);
+        assert_eq!(core.game_name(None), "Bureau");
+    }
+
+    #[test]
     fn renamed_tracks_keep_their_order_and_offsets() {
         let mut config = EngineConfig::default();
         config.audio.full_mix_label = Some("Tout".into());
