@@ -5,6 +5,15 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ## [Non publié]
 
+## [1.4.3] - 2026-12-16
+
+### Corrigé
+- Clips sans jeu détecté : le dossier et le nom du fichier suivent la langue de l'app ("Desktop" en
+  anglais, "Bureau" en français) au lieu de toujours valoir "Bureau". Les clips déjà enregistrés
+  gardent leur dossier et leur nom (STO-02, STO-03, #146).
+- "Réinitialiser les réglages" remet aussi les noms par défaut (pistes, clips sans jeu) dans la
+  langue de Windows, sans attendre un autre réglage ou un redémarrage.
+
 ## [1.4.2] - 2026-11-29
 
 ### Corrigé

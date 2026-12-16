@@ -116,11 +116,13 @@ pub fn thumbnail_path(clip: &Path) -> Result<PathBuf> {
     Ok(thumbnail_dir()?.join(name).with_extension("jpg"))
 }
 
-pub fn game_label(exe_name: Option<&str>) -> String {
-    exe_name
-        .map(|exe_name| sanitize(exe_stem(exe_name)))
-        .filter(|label| !label.is_empty())
-        .unwrap_or_else(|| DESKTOP_GAME.to_owned())
+pub fn game_label(exe_name: &str) -> String {
+    let label = sanitize(exe_stem(exe_name));
+    if label.is_empty() {
+        DESKTOP_GAME.to_owned()
+    } else {
+        label
+    }
 }
 
 pub fn replay_clip_path(root: &Path, game: &str, stamp: &str) -> PathBuf {
@@ -217,13 +219,12 @@ mod tests {
     #[test]
     fn game_label_strips_the_extension_and_forbidden_characters() {
         assert_eq!(
-            game_label(Some("FortniteClient-Win64-Shipping.exe")),
+            game_label("FortniteClient-Win64-Shipping.exe"),
             "FortniteClient-Win64-Shipping"
         );
-        assert_eq!(game_label(Some("cs2.EXE")), "cs2");
-        assert_eq!(game_label(Some("a:b?.exe")), "ab");
-        assert_eq!(game_label(None), "Bureau");
-        assert_eq!(game_label(Some("...exe")), "Bureau");
+        assert_eq!(game_label("cs2.EXE"), "cs2");
+        assert_eq!(game_label("a:b?.exe"), "ab");
+        assert_eq!(game_label("...exe"), "Bureau");
     }
 
     #[test]

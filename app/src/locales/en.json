@@ -190,6 +190,7 @@
     "card": "{game}, {date}, {duration}, {tracks}",
     "openHint": "Double-click or Enter: open in the player",
     "fallbackName": "Clip",
+    "desktop": "Desktop",
     "emptyTitle": "No clips yet",
     "emptyWithKeys": "Press {keys} in game to save the last seconds.",
     "emptyNoKeys": "Pick a save hotkey in Settings → Hotkeys.",

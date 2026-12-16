@@ -190,6 +190,7 @@
     "card": "{game}, {date}, {duration}, {tracks}",
     "openHint": "Double-clic ou Entrée : ouvrir dans le lecteur",
     "fallbackName": "Clip",
+    "desktop": "Bureau",
     "emptyTitle": "Aucun clip pour l'instant",
     "emptyWithKeys": "Appuie sur {keys} en jeu pour sauvegarder les dernières secondes.",
     "emptyNoKeys": "Choisis un raccourci de sauvegarde dans Réglages → Raccourcis.",

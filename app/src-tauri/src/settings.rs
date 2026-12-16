@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use palaclips_engine::EngineConfig;
-use palaclips_engine::config::{AudioSettings, DefaultTrackNames};
+use palaclips_engine::config::{AudioSettings, DefaultNames};
 use palaclips_engine::events::Localized;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -47,17 +47,18 @@ impl Default for Settings {
     }
 }
 
-pub fn track_names(language: Language) -> DefaultTrackNames {
-    DefaultTrackNames {
+pub fn default_names(language: Language) -> DefaultNames {
+    DefaultNames {
         mix: i18n::text(language, "tracks.mix"),
         microphone: i18n::text(language, "tracks.microphone"),
         game: i18n::text(language, "tracks.game"),
+        desktop: i18n::text(language, "clips.desktop"),
     }
 }
 
 fn forget_default_names(audio: &mut AudioSettings) {
-    let defaults = [Language::Fr, Language::En].map(track_names);
-    let forget = |label: &mut Option<String>, pick: fn(&DefaultTrackNames) -> &String| {
+    let defaults = [Language::Fr, Language::En].map(default_names);
+    let forget = |label: &mut Option<String>, pick: fn(&DefaultNames) -> &String| {
         if label
             .as_ref()
             .is_some_and(|name| defaults.iter().any(|names| pick(names) == name))
@@ -436,12 +437,15 @@ mod tests {
     }
 
     #[test]
-    fn default_track_names_follow_the_language() {
-        assert_eq!(track_names(Language::Fr).mix, "Mix complet");
-        let english = track_names(Language::En);
+    fn default_names_follow_the_language() {
+        let french = default_names(Language::Fr);
+        assert_eq!(french.mix, "Mix complet");
+        assert_eq!(french.desktop, "Bureau");
+        let english = default_names(Language::En);
         assert_eq!(english.mix, "Full mix");
         assert_eq!(english.microphone, "Mic");
         assert_eq!(english.game, "Game");
+        assert_eq!(english.desktop, "Desktop");
     }
 
     #[test]

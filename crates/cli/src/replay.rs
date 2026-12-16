@@ -143,7 +143,7 @@ impl ReplayArgs {
                     .iter()
                     .map(|exe_name| AppTrack {
                         exe_name: exe_name.clone(),
-                        label: palaclips_engine::paths::game_label(Some(exe_name)),
+                        label: palaclips_engine::paths::game_label(exe_name),
                         enabled: true,
                         sync_offset_ms: 0,
                     })
