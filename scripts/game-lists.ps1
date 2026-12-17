@@ -88,6 +88,7 @@ function Test-Case([string]$Label, [string]$GameWindow, [string]$ToolWindow, [st
         if ($RelaunchGame) { $tones += Start-Tone $gameExe 440 }
         Start-Sleep -Seconds 2
         if ($RelaunchGame -and [PalaClips.Windows]::GetForegroundWindow() -ne $tool) { throw "le jeu relancé est passé devant l'outil" }
+        if ($RelaunchGame -and $tones[-1].HasExited) { throw "le jeu relancé s'est arrêté" }
         if ($LeaveTool) { Set-Focus (Get-ToneWindow $tones[2]) "l'autre appli" }
         Start-Sleep -Seconds 1
         $replay.StandardInput.WriteLine("")
