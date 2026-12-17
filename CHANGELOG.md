@@ -5,6 +5,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ## [Non publié]
 
+## [1.5.0] - 2026-12-17
+
 ### Ajouté
 - Réglages → Jeux : classe une appli en "Jeu" (reconnue même en fenêtre, elle n'est plus remplacée
   par une autre appli tant qu'elle tourne) ou "Ignorée" (jamais prise pour un jeu). Le classement
