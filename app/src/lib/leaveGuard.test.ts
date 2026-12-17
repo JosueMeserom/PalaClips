@@ -5,6 +5,7 @@ function change(applied = true): PendingChange {
   return {
     page: "nav.capture",
     restarts: true,
+    recording: false,
     apply: vi.fn(() => Promise.resolve(applied)),
     discard: vi.fn(),
   };

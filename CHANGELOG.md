@@ -5,6 +5,20 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ## [Non publié]
 
+## [1.5.0] - 2026-12-17
+
+### Ajouté
+- Réglages → Jeux : classe une appli en "Jeu" (reconnue même en fenêtre, une appli non
+  classée ne la remplace plus tant qu'elle tourne) ou "Ignorée" (jamais prise pour un jeu). Le
+  classement vaut pour la piste Jeu, le nom et le dossier des clips (AUD-06, #149). Certaines
+  applis du Microsoft Store ne sont pas reconnues, même classées en "Jeu".
+
+### Corrigé
+- Une fenêtre de surcouche qui couvre l'écran n'est plus prise pour le jeu (AUD-06, #149).
+- Pendant un enregistrement, le bandeau des réglages, le dialogue de sortie et le résultat du
+  calibrage disent que le changement attend la fin de l'enregistrement ; ils annonçaient un
+  redémarrage immédiat du replay.
+
 ## [1.4.3] - 2026-12-16
 
 ### Corrigé

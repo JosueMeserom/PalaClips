@@ -410,7 +410,7 @@ enum Command {
         #[arg(
             long,
             value_enum,
-            help = "Ouvre une fenêtre noire : sans bordure plein écran (écran principal) ou normale"
+            help = "Ouvre une fenêtre noire : sans bordure plein écran (écran principal), surcouche plein écran absente de la barre des tâches, ou normale"
         )]
         window: Option<probe_av::ToneWindow>,
         #[arg(long, default_value_t = 30)]
@@ -613,7 +613,7 @@ fn main() -> Result<()> {
             }
             if game || game_exe.is_some() {
                 let current =
-                    palaclips_engine::sources::CurrentGame::new(game_exe, &capture.video.target);
+                    palaclips_engine::foreground::CurrentGame::new(game_exe, &capture.video.target);
                 audio.push((AudioSource::Game(current), 0));
             }
             run_capture(&capture, audio)?
@@ -1319,13 +1319,14 @@ fn list_audio_sessions(json: bool) -> Result<()> {
             session.display_name
         );
     }
-    if let Some(window) = sources::foreground_window() {
+    if let Some(window) = palaclips_engine::foreground::foreground_window() {
         println!(
-            "premier plan : {} (PID {}, couvre son écran : {}, barre de titre : {}, jeu : {})",
+            "premier plan : {} (PID {}, couvre son écran : {}, barre de titre : {}, surcouche : {}, jeu : {})",
             window.exe_name,
             window.pid,
             window.covers_monitor,
             window.has_caption,
+            window.overlay,
             window.is_game()
         );
     }

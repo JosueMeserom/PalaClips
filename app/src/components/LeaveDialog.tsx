@@ -17,6 +17,7 @@ export function usePendingChange(id: string, change: PendingChange | null) {
   latest.current = change;
   const active = change !== null;
   const restarts = change?.restarts ?? false;
+  const recording = change?.recording ?? false;
   const page = change?.page ?? "";
   useEffect(() => {
     if (!guard) return;
@@ -26,13 +27,14 @@ export function usePendingChange(id: string, change: PendingChange | null) {
         ? {
             page,
             restarts,
+            recording,
             apply: () => latest.current?.apply() ?? Promise.resolve(true),
             discard: () => latest.current?.discard(),
           }
         : null,
     );
     return () => guard.set(id, null);
-  }, [guard, id, active, restarts, page]);
+  }, [guard, id, active, restarts, recording, page]);
 }
 
 export function LeaveGuardProvider({ children }: { children: ReactNode }) {
@@ -83,6 +85,7 @@ function LeaveDialog({ guard }: { guard: LeaveGuard }) {
 
   const pages = request?.changes.map((change) => t(change.page as Key)) ?? [];
   const restarts = request?.changes.some((change) => change.restarts) ?? false;
+  const recording = request?.changes.some((change) => change.recording) ?? false;
 
   return (
     <dialog
@@ -102,7 +105,7 @@ function LeaveDialog({ guard }: { guard: LeaveGuard }) {
         </h2>
         <div id="leave-body" className="mt-2 text-[14px] text-ink-2">
           <p>{t("leave.pages", { count: pages.length, pages: new Intl.ListFormat(currentLanguage(), { type: "conjunction" }).format(pages) })}</p>
-          {restarts && <p className="mt-1">{t("settings.restartWarning")}</p>}
+          {restarts && <p className="mt-1">{t(recording ? "settings.restartAfterRecording" : "settings.restartWarning")}</p>}
         </div>
       </div>
       <div className="flex flex-wrap justify-end gap-2 border-t border-line px-5 py-3">
@@ -130,7 +133,7 @@ function LeaveDialog({ guard }: { guard: LeaveGuard }) {
           disabled={busy}
           className="pressable h-9 rounded-md bg-ink px-3.5 font-semibold text-ground hover:bg-ink/90 disabled:cursor-wait disabled:opacity-70"
         >
-          {restarts ? t("leave.applyRestart") : t("settings.apply")}
+          {restarts && !recording ? t("leave.applyRestart") : t("settings.apply")}
         </button>
       </div>
     </dialog>

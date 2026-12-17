@@ -56,6 +56,8 @@ Anti-Cheat.
 - Separate audio tracks: track 1 is the full mix, track 2 the microphone, then one track
   per app you pick (Discord, Spotify, browser...), with no maximum, and a "Game" track that
   follows the game in the foreground. Each track carries its name in the file.
+- Game detection you can correct: mark an app as a game or ignore it, and clips get the right
+  name and the right Game track.
 - **Hardware encoding** on the graphics card (NVIDIA NVENC, AMD AMF, Intel Quick Sync) in
   H.264, HEVC or AV1, at a constant frame rate up to 240 fps, with HDR screens supported.
   Without a hardware encoder, **encoding on the processor** in H.264 or AV1.
@@ -134,6 +136,11 @@ recent games already use that mode.
 the video freezes (PalaClips shows an alert; the NVIDIA "Vulkan/OpenGL present method" setting
 didn't help in our test). Play in a maximized window instead, or install a borderless
 fullscreen mod such as Borderless Fullscreen (Fabric): both capture normally.
+
+**A clip has another app's name, or the Game track records the wrong app.** PalaClips treats
+the app whose window fills the screen as the game, and some tools do that too. In Settings →
+Games, mark the tool as *Ignored*, or your game as *Game*: no unsorted app replaces it while it runs.
+Some Microsoft Store apps aren't recognized, even when marked as *Game*.
 
 **Does it work with anti-cheats?** PalaClips injects nothing into games. It only uses the
 Windows capture APIs (Windows Graphics Capture for the image, WASAPI for the sound). It was

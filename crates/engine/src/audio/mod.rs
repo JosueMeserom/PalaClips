@@ -10,7 +10,7 @@ pub use mixdown::{MixBus, Mixdown, mix_lag_ms};
 pub use track::{AudioStream, AudioTrack, AudioTrackStats};
 
 use crate::events::TrackKind;
-use crate::sources::CurrentGame;
+use crate::foreground::CurrentGame;
 
 pub const SAMPLE_RATE: u32 = 48_000;
 pub const CHANNELS: usize = 2;

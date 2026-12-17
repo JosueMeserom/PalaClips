@@ -210,6 +210,7 @@
     "sections": {
       "replay": "Replay & quality",
       "recording": "Recording",
+      "games": "Games",
       "hotkeys": "Hotkeys",
       "storage": "Storage",
       "general": "General"
@@ -217,6 +218,7 @@
     "apply": "Apply",
     "cancel": "Cancel",
     "restartWarning": "Applying restarts the replay: the seconds in memory will be lost.",
+    "restartAfterRecording": "A recording is running: the change applies when it ends. If the replay is armed, it then restarts and the seconds in memory will be lost.",
     "applied": "Settings applied",
     "general": {
       "autostart": "Start with Windows",
@@ -270,6 +272,21 @@
       "conflict": "Conflict found with another application.",
       "noConflict": "No conflict found.",
       "readers": "Discord and the NVIDIA overlay don't register their hotkeys with Windows, so PalaClips can't detect conflicts with them: check them yourself (Discord: Settings → Keybinds; NVIDIA: Alt+Z → Settings → Keyboard shortcuts)."
+    },
+    "games": {
+      "help": "PalaClips treats the app whose window fills the screen as the game. If an app is taken for a game, ignore it; if a game isn't recognized, add it. Some Microsoft Store apps aren't recognized, even when marked as “Game”.",
+      "windowCapture": "You're capturing a window, so its app is always the game. This list is used when you capture a screen.",
+      "listed": "Sorted apps",
+      "empty": "No apps sorted yet.",
+      "always": "Game",
+      "ignored": "Ignored",
+      "markGame": "It's a game",
+      "ignore": "Ignore",
+      "roleOf": "{name}: game or ignored app",
+      "remove": "Remove {name}",
+      "markGameNamed": "It's a game: {name}",
+      "ignoreNamed": "Ignore {name}",
+      "alreadyListed": "{name} is already in the list."
     },
     "storage": {
       "folder": "Clips folder",
@@ -471,7 +488,7 @@
   },
   "dialog": {
     "clipsDir": "Clips folder",
-    "pickApp": "App to capture",
+    "pickApp": "Choose an app",
     "applications": "Applications",
     "diagnostic": "Export diagnostics",
     "compressFiles": "Videos to compress",

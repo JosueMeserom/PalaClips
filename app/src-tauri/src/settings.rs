@@ -489,5 +489,6 @@ mod tests {
         let loaded = load(&path);
         assert_eq!(loaded.settings.engine.replay.duration_secs, 30);
         assert_eq!(loaded.settings.engine.video, EngineConfig::default().video);
+        assert_eq!(loaded.settings.engine.games, EngineConfig::default().games);
     }
 }
