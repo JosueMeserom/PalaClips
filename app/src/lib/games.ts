@@ -10,11 +10,13 @@ export interface KnownApp {
 }
 
 const sameExe = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+const byExe = (a: string, b: string) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1);
 
 export function withRole(games: GameLists, exe: string, role: GameRole | null): GameLists {
+  if (role && roleOf(games, exe) === role) return games;
   const without = (list: string[]) => list.filter((listed) => !sameExe(listed, exe));
   const next = { always: without(games.always), ignored: without(games.ignored) };
-  return role ? { ...next, [role]: [...next[role], exe] } : next;
+  return role ? { ...next, [role]: [...next[role], exe].sort(byExe) } : next;
 }
 
 export function roleOf(games: GameLists, exe: string): GameRole | null {

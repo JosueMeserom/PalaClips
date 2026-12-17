@@ -11,6 +11,13 @@ describe("game lists", () => {
     expect(roleOf(next, "TOOLS3000.EXE")).toBe("always");
   });
 
+  test("a_choice_made_again_or_undone_changes_nothing", () => {
+    const two = { always: ["a.exe", "B.exe"], ignored: [] };
+    expect(withRole(two, "a.exe", "always")).toEqual(two);
+    expect(withRole(withRole(two, "a.exe", "ignored"), "a.exe", "always")).toEqual(two);
+    expect(withRole(withRole(two, "a.exe", null), "a.exe", "always")).toEqual(two);
+  });
+
   test("a_removed_app_is_in_no_list", () => {
     const next = withRole(games, "TOOLS3000.exe", null);
     expect(next.ignored).toEqual([]);
