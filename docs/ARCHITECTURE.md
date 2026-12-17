@@ -109,8 +109,9 @@ charges :
   nom, au rattachement de la piste pour le son, et des deux côtés quand une autre fenêtre passe
   devant ; dans ce dernier cas, elle est oubliée si le jeu classé tourne toujours.
   Limite : un jeu classé fermé puis relancé en moins d'une seconde derrière cette appli peut
-  séparer le nom du clip et la piste, jusqu'à ce que sa fenêtre repasse devant. Une appli UWP (Microsoft Store) n'est pas reconnue par ce classement quand sa fenêtre appartient à
-  `ApplicationFrameHost.exe`.
+  séparer le nom du clip et la piste, jusqu'à ce que sa fenêtre repasse devant.
+  Une appli UWP (Microsoft Store) n'est pas reconnue par ce classement quand sa fenêtre
+  appartient à `ApplicationFrameHost.exe`.
   `ForegroundWatch` (thread dédié, `SetWinEventHook` `EVENT_SYSTEM_FOREGROUND` +
   `EVENT_OBJECT_LOCATIONCHANGE` de la fenêtre au premier plan) réveille la piste ; elle ne se
   rouvre que si le jeu change.
