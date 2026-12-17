@@ -410,7 +410,7 @@ enum Command {
         #[arg(
             long,
             value_enum,
-            help = "Ouvre une fenêtre noire : sans bordure plein écran (écran principal) ou normale"
+            help = "Ouvre une fenêtre noire : sans bordure plein écran (écran principal), surcouche plein écran absente de la barre des tâches, ou normale"
         )]
         window: Option<probe_av::ToneWindow>,
         #[arg(long, default_value_t = 30)]
