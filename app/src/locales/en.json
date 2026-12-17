@@ -274,7 +274,7 @@
       "readers": "Discord and the NVIDIA overlay don't register their hotkeys with Windows, so PalaClips can't detect conflicts with them: check them yourself (Discord: Settings → Keybinds; NVIDIA: Alt+Z → Settings → Keyboard shortcuts)."
     },
     "games": {
-      "help": "PalaClips treats the app whose window fills the screen as the game. If an app is taken for a game, ignore it; if a game isn't recognized, add it.",
+      "help": "PalaClips treats the app whose window fills the screen as the game. If an app is taken for a game, ignore it; if a game isn't recognized, add it. Some Microsoft Store apps aren't recognized, even when marked as “Game”.",
       "windowCapture": "You're capturing a window, so its app is always the game. This list is used when you capture a screen.",
       "listed": "Sorted apps",
       "empty": "No apps sorted yet.",

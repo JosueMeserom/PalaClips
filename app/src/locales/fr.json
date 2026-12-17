@@ -274,7 +274,7 @@
       "readers": "Discord et l'overlay NVIDIA lisent le clavier sans déclarer leurs raccourcis à Windows : vérifie‑les (Discord : Paramètres → Raccourcis ; NVIDIA : Alt+Z → Paramètres → Raccourcis clavier)."
     },
     "games": {
-      "help": "PalaClips prend pour un jeu l'appli dont la fenêtre couvre tout l'écran. Si une appli est prise pour un jeu, ignore-la ; si un jeu n'est pas reconnu, ajoute-le.",
+      "help": "PalaClips prend pour un jeu l'appli dont la fenêtre couvre tout l'écran. Si une appli est prise pour un jeu, ignore-la ; si un jeu n'est pas reconnu, ajoute-le. Certaines applis du Microsoft Store ne sont pas reconnues, même classées en « Jeu ».",
       "windowCapture": "Tu captures une fenêtre : son appli est toujours le jeu. Cette liste sert quand tu captures un écran.",
       "listed": "Applis classées",
       "empty": "Aucune appli classée.",

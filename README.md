@@ -140,6 +140,7 @@ fullscreen mod such as Borderless Fullscreen (Fabric): both capture normally.
 **A clip has another app's name, or the Game track records the wrong app.** PalaClips treats
 the app whose window fills the screen as the game, and some tools do that too. In Settings →
 Games, mark the tool as *Ignored*, or your game as *Game*: no unsorted app replaces it while it runs.
+Some Microsoft Store apps aren't recognized, even when marked as *Game*.
 
 **Does it work with anti-cheats?** PalaClips injects nothing into games. It only uses the
 Windows capture APIs (Windows Graphics Capture for the image, WASAPI for the sound). It was

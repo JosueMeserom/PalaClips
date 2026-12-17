@@ -148,7 +148,8 @@ capturent normalement.
 **Un clip porte le nom d'une autre appli, ou la piste Jeu enregistre la mauvaise.** PalaClips
 prend pour un jeu l'appli dont la fenêtre couvre tout l'écran, et certains outils font pareil.
 Dans Réglages → Jeux, classe l'outil en *Ignorée*, ou ton jeu en *Jeu* : aucune appli non
-classée ne le remplace tant qu'il tourne.
+classée ne le remplace tant qu'il tourne. Certaines applis du Microsoft Store ne sont pas
+reconnues, même classées en *Jeu*.
 
 **Est-ce compatible avec les anti-triches ?** PalaClips n'injecte rien dans les jeux. Il
 utilise seulement les API de capture de Windows (Windows Graphics Capture pour l'image,
