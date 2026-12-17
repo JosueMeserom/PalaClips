@@ -97,7 +97,7 @@ charges :
   une instance qui apparaît ou disparaît rouvre les flux. Sans racine, la piste attend le retour
   de l'appli.
 - Piste "Jeu" (`AudioSource::Game(CurrentGame)`) : même mécanique, l'exe est le
-  "jeu en cours" de `sources::CurrentGame` : processus fixé par l'utilisateur
+  "jeu en cours" de `foreground::CurrentGame` : processus fixé par l'utilisateur
   (`AudioSettings::game_exe`), sinon l'appli de la fenêtre capturée, sinon la dernière appli
   passée au premier plan en plein écran ou sans bordure (fenêtre qui couvre son écran, sans
   barre de titre, pas une surcouche). Le classement de l'utilisateur (`EngineConfig::games`)
@@ -178,8 +178,8 @@ charges :
   rectangle comparé à celui de son écran (thread "per-monitor DPI aware"), style
   `WS_CAPTION` ; surcouche = `WS_EX_TOOLWINDOW`, `WS_EX_NOACTIVATE` ou `WS_EX_TRANSPARENT`.
   Une fenêtre plein écran qui ne change pas le jeu est notée dans les journaux. Jamais un jeu :
-  PalaClips lui-même et le shell (`explorer.exe`, menu Démarrer, recherche, écran de
-  verrouillage, `ApplicationFrameHost.exe`).
+  PalaClips lui-même, ni le shell (`explorer.exe`, menu Démarrer, recherche, écran de
+  verrouillage, `ApplicationFrameHost.exe`) sauf s'il est classé en jeu.
 - Sessions audio de **toutes** les sorties actives (une appli peut jouer ailleurs que sur la
   sortie par défaut) : PID, exe, état, crête `IAudioMeterInformation`.
 
@@ -308,7 +308,7 @@ d'une erreur système.
 | `default_config` | 0 (fait) | configuration par défaut |
 | `get_state` | 5 (fait) | état du moteur (`AppStatus` : état, secondes et octets du tampon, source capturée, pistes dans l'ordre avec leur état, alertes actives une par code) |
 | `get_config` | 5 (fait) | configuration en cours |
-| `set_config { patch }` → `EngineConfig` | 5 (fait) | `patch` = seulement les champs changés, fusionné dans la config en cours (objet sans `kind` : champ par champ ; objet à `kind` et liste : remplacés entiers) ; si la vidéo ou la capture change : limite du codec puis essai réel d'ouverture de l'encodeur à la taille de sortie (refus = `output_too_large` / `output_unsupported` avec codec et taille, rien n'est appliqué) ; valider, enregistrer `settings.json` (écriture atomique), appliquer au moteur (redémarre le replay si la capture ou les sources changent) ; refusé si le fichier vient d'une version plus récente |
+| `set_config { patch }` → `EngineConfig` | 5 (fait) | `patch` = seulement les champs changés, fusionné dans la config en cours (objet sans `kind` : champ par champ ; objet à `kind` et liste : remplacés entiers) ; si la vidéo ou la capture change : limite du codec puis essai réel d'ouverture de l'encodeur à la taille de sortie (refus = `output_too_large` / `output_unsupported` avec codec et taille, rien n'est appliqué) ; valider, enregistrer `settings.json` (écriture atomique), appliquer au moteur (redémarre le replay si la capture, les sources ou le classement des applis changent) ; refusé si le fichier vient d'une version plus récente |
 | `get_autostart` / `set_autostart { enabled }` | 5 (fait) | démarrage avec Windows (APP-04, `tauri-plugin-autostart` 2.7, clé `Run` de l'utilisateur) ; lancé avec `--autostart` : zone de notification seulement, aucune fenêtre ni WebView2, puis "armer au démarrage" comme d'habitude |
 | `get_feedback` / `set_feedback { feedback }` | 5 (fait) | confirmation de sauvegarde : `{ sound, toast }` (RPL-06), enregistrée dans `settings.json` |
 | `get_player` / `set_player { player }` | v1.4 | lecteur : `{ mute_full_mix }` (vrai par défaut), enregistré dans `settings.json` |

@@ -14,6 +14,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ### Corrigé
 - Une fenêtre de surcouche qui couvre l'écran n'est plus prise pour le jeu (AUD-06, #149).
+- Pendant un enregistrement, le bandeau des réglages dit que le changement attend la fin de
+  l'enregistrement ; il annonçait un redémarrage immédiat du replay.
 
 ## [1.4.3] - 2026-12-16
 

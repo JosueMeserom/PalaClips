@@ -56,6 +56,8 @@ Anti-Cheat.
 - Separate audio tracks: track 1 is the full mix, track 2 the microphone, then one track
   per app you pick (Discord, Spotify, browser...), with no maximum, and a "Game" track that
   follows the game in the foreground. Each track carries its name in the file.
+- Game detection you can correct: mark an app as a game or ignore it, and clips get the right
+  name and the right Game track.
 - **Hardware encoding** on the graphics card (NVIDIA NVENC, AMD AMF, Intel Quick Sync) in
   H.264, HEVC or AV1, at a constant frame rate up to 240 fps, with HDR screens supported.
   Without a hardware encoder, **encoding on the processor** in H.264 or AV1.
