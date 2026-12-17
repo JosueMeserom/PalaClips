@@ -47,7 +47,8 @@ Modules du moteur (`crates/engine/src/`) :
 | `capture` | WGC, énumération écrans/fenêtres, pacer CFR, repli (miniatures : phase 5) | 1 (fait) |
 | `encode` | FFmpeg (rsmpeg) : NVENC/AMF/QSV, encodeurs CPU (`h264_mf`, SVT-AV1), conversion GPU, détection par test réel ; AAC | 1 (fait) / 2 / v1.1 |
 | `audio` | Loopback mix, micro, process loopback, combleur de silences, détection muette | 2-3 (fait) |
-| `sources` | Sessions audio, processus, jeu en cours (`CurrentGame`), périphériques | 3 (fait) |
+| `sources` | Sessions audio, processus, périphériques | 3 (fait) |
+| `foreground` | Fenêtre au premier plan (`ForegroundWatch`), jeu en cours (`CurrentGame`) | 3 (fait) |
 | `mux` | `Mp4Writer` multi-pistes titrées (vidéo, replay) ; MP4 hybride | 1-4 (fait) / 6 |
 | `paths` | Dossiers connus (Vidéos, LocalAppData), nom des clips, mémoire du processus | 4 (fait) |
 | `record` | Enregistrement manuel, découpage, récupération après crash | 6 |
@@ -103,10 +104,13 @@ charges :
   barre de titre, pas une surcouche). Le classement de l'utilisateur (`EngineConfig::games`)
   passe devant ces critères : une appli de `always` est le jeu dans n'importe quelle fenêtre et
   n'est remplacée que par une autre appli de `always`, ou par un jeu reconnu une fois son
-  processus fermé ; une appli de `ignored` ne l'est jamais. La fermeture n'est vue qu'au
-  changement de premier plan suivant. `ForegroundWatch` (thread dédié, `SetWinEventHook`
-  `EVENT_SYSTEM_FOREGROUND` + `EVENT_OBJECT_LOCATIONCHANGE` de la fenêtre au premier plan)
-  réveille la piste ; elle ne se rouvre que si le jeu change.
+  processus fermé ; une appli de `ignored` ne l'est jamais. Une appli refusée parce que
+  ce processus tournait encore est réexaminée au nommage d'un clip et au rattachement de la
+  piste, tant qu'elle reste au premier plan. Une appli UWP (Microsoft Store) n'est pas reconnue
+  par ce classement quand sa fenêtre appartient à `ApplicationFrameHost.exe`.
+  `ForegroundWatch` (thread dédié, `SetWinEventHook` `EVENT_SYSTEM_FOREGROUND` +
+  `EVENT_OBJECT_LOCATIONCHANGE` de la fenêtre au premier plan) réveille la piste ; elle ne se
+  rouvre que si le jeu change.
 - Piste à zéro numérique alors que la session de l'appli a du signal → `app_track_silent` :
   piste sans échantillon non nul depuis 3 s, puis crête de session des arbres > 0,001 à deux
   vérifications (une par seconde) → une alerte, réarmée dès que la piste reçoit du signal.
