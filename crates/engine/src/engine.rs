@@ -1571,6 +1571,7 @@ impl Pipeline {
     fn emit_due(&mut self, now: Hns, events: &Sender<EngineEvent>) {
         if now >= self.next_stats {
             self.next_stats = now + STATS_INTERVAL;
+            self.recheck_game();
             events.try_send(self.stats()).ok();
             if let Some(recorder) = &self.recorder {
                 events.try_send(recorder.stats()).ok();
@@ -1666,12 +1667,16 @@ impl Pipeline {
         }
     }
 
-    fn game_exe(&self) -> Option<String> {
+    fn recheck_game(&self) {
         let mut game = self.game.lock();
         if game.recheck(sources::is_running) {
             tracing::info!(game = ?game.exe_name(), "jeu en cours, l'ancien est fermé");
         }
-        game.exe_name().map(str::to_owned)
+    }
+
+    fn game_exe(&self) -> Option<String> {
+        self.recheck_game();
+        self.game.lock().exe_name().map(str::to_owned)
     }
 
     fn save(

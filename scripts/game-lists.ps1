@@ -46,7 +46,8 @@ function Set-Focus([IntPtr]$Window, [string]$Label) {
 }
 
 function Start-Tone([string]$Exe, [int]$Hz, [string]$Window) {
-    $arguments = @("play-tone", "--hz", "$Hz", "--seconds", "60", "--window", $Window)
+    $arguments = @("play-tone", "--hz", "$Hz", "--seconds", "60")
+    if ($Window) { $arguments += @("--window", $Window) }
     if ($Device) { $arguments += @("--device", "`"$Device`"") }
     Start-Process $Exe -ArgumentList $arguments -PassThru -NoNewWindow
 }
@@ -59,7 +60,7 @@ function Get-GameTones([string]$Clip) {
     }
 }
 
-function Test-Case([string]$Label, [string]$GameWindow, [string]$ToolWindow, [string]$Lists, [switch]$CloseGame, [switch]$LeaveTool) {
+function Test-Case([string]$Label, [string]$GameWindow, [string]$ToolWindow, [string]$Lists, [switch]$CloseGame, [switch]$LeaveTool, [switch]$RelaunchGame) {
     $clips = Join-Path $workDir "clips"
     Remove-Item $clips -Recurse -Force -ErrorAction SilentlyContinue
     if (Test-Path $clips) { throw "le dossier $clips n'a pas pu être vidé" }
@@ -83,7 +84,10 @@ function Test-Case([string]$Label, [string]$GameWindow, [string]$ToolWindow, [st
         Set-Focus $tool "l'outil"
         Start-Sleep -Seconds 3
         if ($CloseGame) { Stop-Process -Id $tones[0].Id -Force }
-        Start-Sleep -Seconds 4
+        Start-Sleep -Seconds 2
+        if ($RelaunchGame) { $tones += Start-Tone $gameExe 440 }
+        Start-Sleep -Seconds 2
+        if ($RelaunchGame -and [PalaClips.Windows]::GetForegroundWindow() -ne $tool) { throw "le jeu relancé est passé devant l'outil" }
         if ($LeaveTool) { Set-Focus (Get-ToneWindow $tones[2]) "l'autre appli" }
         Start-Sleep -Seconds 1
         $replay.StandardInput.WriteLine("")
@@ -133,6 +137,7 @@ try {
     $results += Test-Case "jeu classé dans une fenêtre normale" "normal" "borderless" "--always-game tone-game.exe"
     $results += Test-Case "jeu classé fermé pendant que l'outil est devant" "borderless" "borderless" "--always-game tone-game.exe" -CloseGame
     $results += Test-Case "jeu classé fermé, puis une autre fenêtre devant" "borderless" "borderless" "--always-game tone-game.exe" -CloseGame -LeaveTool
+    $results += Test-Case "jeu classé fermé, puis relancé derrière l'outil" "borderless" "borderless" "--always-game tone-game.exe" -CloseGame -RelaunchGame
 } catch {
     Write-Journal "ÉCHEC : $_"
     $results += $false
