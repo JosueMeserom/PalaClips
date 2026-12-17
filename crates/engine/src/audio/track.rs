@@ -23,7 +23,8 @@ use crate::clock::Hns;
 use crate::encode::AacEncoder;
 use crate::error::{EngineError, Result};
 use crate::events::{EngineEvent, Localized, Severity, TrackState};
-use crate::sources::{self, ForegroundWatch, ForegroundWindow};
+use crate::foreground::{ForegroundWatch, ForegroundWindow};
+use crate::sources;
 
 const BUFFER_DURATION_HNS: i64 = 2_000_000;
 const BYTES_PER_FRAME: usize = CHANNELS * size_of::<f32>();

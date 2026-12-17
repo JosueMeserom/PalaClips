@@ -239,7 +239,7 @@ impl FreezeWatch {
         };
         match self.sustained.observe(now, frozen)? {
             true => {
-                let game = crate::sources::foreground_window().map(|window| window.exe_name);
+                let game = crate::foreground::foreground_window().map(|window| window.exe_name);
                 tracing::warn!(?game, "capture figée : plein écran exclusif");
                 let (advice, advice_message) = exclusive_fullscreen_advice(game.as_deref());
                 Some(EngineEvent::Alert {

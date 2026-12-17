@@ -28,6 +28,7 @@ use crate::events::{
     CapturePerformance, EngineEvent, EngineState, Localized, SaveOrigin, Severity, SourceMode,
     TrackDescriptor, TrackKind,
 };
+use crate::foreground::{CurrentGame, ForegroundWatch};
 use crate::library::ensure_free_space;
 use crate::mux::{Mp4Writer, MuxStream};
 use crate::perf::{FrameHistory, ProcessUsage};
@@ -39,8 +40,7 @@ use crate::replay::{
     buffer_memory_bytes, buffer_window, estimate_buffer_bytes, estimate_file_bytes, forget_saved,
     plan_clip, share_packet,
 };
-use crate::sources::{self, CurrentGame, ForegroundWatch};
-use crate::{games, paths};
+use crate::{games, paths, sources};
 
 const COMMAND_QUEUE: usize = 16;
 const EVENT_QUEUE: usize = 256;
@@ -1060,7 +1060,11 @@ impl Pipeline {
                 let mut game = game.lock();
                 if game.on_foreground(&window, sources::is_running) {
                     tracing::info!(game = ?game.exe_name(), "jeu en cours");
-                } else if window.covers_monitor {
+                } else if window.covers_monitor
+                    && game
+                        .exe_name()
+                        .is_none_or(|exe| !exe.eq_ignore_ascii_case(&window.exe_name))
+                {
                     tracing::info!(?window, game = ?game.exe_name(), "fenêtre plein écran, jeu inchangé");
                 }
             })?)
@@ -1857,7 +1861,39 @@ fn drain_until_closed(receivers: &[Receiver<AVPacket>]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::AppTrack;
+    use crate::config::{AppTrack, GameSettings};
+    use crate::foreground::ForegroundWindow;
+
+    #[test]
+    fn the_game_track_follows_the_sorted_apps() {
+        let config = EngineConfig {
+            games: GameSettings {
+                always: vec!["DeltaForceClient-Win64-Shipping.exe".into()],
+                ignored: vec!["Tools3000.exe".into()],
+            },
+            ..EngineConfig::default()
+        };
+        let mut game = audio_sources(&config)
+            .into_iter()
+            .find_map(|(source, ..)| match source {
+                AudioSource::Game(game) => Some(game),
+                _ => None,
+            })
+            .expect("game track");
+        let window = |exe_name: &str, has_caption| ForegroundWindow {
+            pid: 4242,
+            exe_name: exe_name.into(),
+            covers_monitor: true,
+            has_caption,
+            overlay: false,
+        };
+        assert!(!game.on_foreground(&window("Tools3000.exe", false), |_| true));
+        assert!(
+            game.on_foreground(&window("DeltaForceClient-Win64-Shipping.exe", true), |_| {
+                true
+            })
+        );
+    }
 
     #[test]
     fn tracks_follow_the_mix_mic_apps_game_order() {
