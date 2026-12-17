@@ -16,6 +16,8 @@ pub mod engine;
 pub mod error;
 pub mod events;
 #[cfg(windows)]
+pub mod foreground;
+#[cfg(windows)]
 pub mod games;
 #[cfg(windows)]
 pub mod library;

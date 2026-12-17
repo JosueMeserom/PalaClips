@@ -1,6 +1,7 @@
 export interface PendingChange {
   page: string;
   restarts: boolean;
+  recording: boolean;
   apply: () => Promise<boolean>;
   discard: () => void;
 }

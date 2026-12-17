@@ -7,7 +7,8 @@ use crossbeam_channel::{Receiver, select};
 use palaclips_engine::EngineConfig;
 use palaclips_engine::chime::{self, Sound};
 use palaclips_engine::config::{
-    AppTrack, AudioSettings, RecordSettings, RecordSplit, ReplaySettings, ReplayStorage,
+    AppTrack, AudioSettings, GameSettings, RecordSettings, RecordSplit, ReplaySettings,
+    ReplayStorage,
 };
 use palaclips_engine::engine::{Engine, LevelRate};
 use palaclips_engine::events::{EngineEvent, EngineState, SaveOrigin};
@@ -37,6 +38,16 @@ pub struct ReplayArgs {
     pub apps: Vec<String>,
     #[arg(long, help = "Sans la piste « Jeu »")]
     pub no_game: bool,
+    #[arg(
+        long = "always-game",
+        help = "Nom d'exe toujours reconnu comme un jeu (répétable)"
+    )]
+    pub always_games: Vec<String>,
+    #[arg(
+        long = "ignore-game",
+        help = "Nom d'exe jamais reconnu comme un jeu (répétable)"
+    )]
+    pub ignored_games: Vec<String>,
     #[arg(long, help = "Sans la piste mix complet")]
     pub no_mix: bool,
     #[arg(long, help = "Sans la piste micro")]
@@ -173,6 +184,10 @@ impl ReplayArgs {
             ..EngineConfig::default()
         };
         config.storage.clips_dir = self.clips_dir.clone();
+        config.games = GameSettings {
+            always: self.always_games.clone(),
+            ignored: self.ignored_games.clone(),
+        };
         Ok(config)
     }
 }

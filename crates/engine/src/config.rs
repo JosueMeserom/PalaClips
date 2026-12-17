@@ -1,6 +1,9 @@
+mod games;
+
 use serde::{Deserialize, Serialize};
 
 use crate::error::{EngineError, Result};
+pub use games::GameSettings;
 
 pub const CONFIG_SCHEMA_VERSION: u32 = 1;
 
@@ -14,6 +17,7 @@ pub struct EngineConfig {
     pub replay: ReplaySettings,
     pub record: RecordSettings,
     pub storage: StorageSettings,
+    pub games: GameSettings,
 }
 
 impl Default for EngineConfig {
@@ -26,6 +30,7 @@ impl Default for EngineConfig {
             replay: ReplaySettings::default(),
             record: RecordSettings::default(),
             storage: StorageSettings::default(),
+            games: GameSettings::default(),
         }
     }
 }
@@ -38,6 +43,7 @@ impl EngineConfig {
         self.replay.validate()?;
         self.record.validate()?;
         self.storage.validate()?;
+        self.games.validate()?;
         Ok(())
     }
 }

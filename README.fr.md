@@ -56,6 +56,8 @@ fonctionne avec les anti-triches comme Easy Anti-Cheat.
 - **Pistes audio séparées** : piste 1 = mix complet, piste 2 = micro, puis une piste par appli
   choisie (Discord, Spotify, navigateur...), sans maximum, et une piste "Jeu" qui suit le jeu
   au premier plan. Chaque piste porte son nom dans le fichier.
+- **Détection du jeu corrigeable** : classe une appli comme jeu ou ignore-la, et les clips ont le
+  bon nom et la bonne piste Jeu.
 - **Encodage matériel** par la carte graphique (NVIDIA NVENC, AMD AMF, Intel Quick Sync) en
   H.264, HEVC ou AV1, à fps constant jusqu'à 240 i/s, écrans HDR pris en charge. Sans
   encodeur matériel, **encodage par le processeur** en H.264 ou AV1.
@@ -142,6 +144,12 @@ vidéo reste figée (PalaClips affiche une alerte ; le réglage NVIDIA "Méthode
 Vulkan/OpenGL" n'a rien changé dans notre essai). Joue plutôt en fenêtre agrandie, ou installe
 un mod de plein écran sans bordure comme Borderless Fullscreen (Fabric) : les deux se
 capturent normalement.
+
+**Un clip porte le nom d'une autre appli, ou la piste Jeu enregistre la mauvaise.** PalaClips
+prend pour un jeu l'appli dont la fenêtre couvre tout l'écran, et certains outils font pareil.
+Dans Réglages → Jeux, classe l'outil en *Ignorée*, ou ton jeu en *Jeu* : aucune appli non
+classée ne le remplace tant qu'il tourne. Certaines applis du Microsoft Store ne sont pas
+reconnues, même classées en *Jeu*.
 
 **Est-ce compatible avec les anti-triches ?** PalaClips n'injecte rien dans les jeux. Il
 utilise seulement les API de capture de Windows (Windows Graphics Capture pour l'image,

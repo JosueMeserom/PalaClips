@@ -137,7 +137,7 @@ pub fn probe_fullscreen(seconds: u64) -> Result<()> {
     for second in 1..=seconds {
         // SAFETY: SHQueryUserNotificationState has no preconditions.
         let state = unsafe { SHQueryUserNotificationState() }.map_or(0, |state| state.0);
-        let foreground = palaclips_engine::sources::foreground_window()
+        let foreground = palaclips_engine::foreground::foreground_window()
             .map_or_else(|| "?".to_owned(), |window| window.exe_name);
         println!(
             "{second:>4} s  exclusif (D3DKMT) {:<5}  notifications {}  premier plan {foreground}",

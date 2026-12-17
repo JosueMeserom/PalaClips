@@ -694,6 +694,10 @@ export interface EngineConfig {
     game_names: Record<string, string>;
     quota_gb: number | null;
   };
+  games: {
+    always: string[];
+    ignored: string[];
+  };
 }
 
 export type EngineState = "idle" | "replay_armed" | "recording";

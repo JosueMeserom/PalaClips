@@ -12,7 +12,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetSystemMetrics, MSG,
     MsgWaitForMultipleObjects, PM_REMOVE, PeekMessageW, QS_ALLINPUT, RegisterClassW, SM_CXSCREEN,
     SM_CYSCREEN, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_ERASEBKGND, WM_PAINT,
-    WNDCLASSW, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
+    WNDCLASSW, WS_EX_TOOLWINDOW, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
 };
 use windows::core::w;
 
@@ -23,6 +23,7 @@ static WHITE: AtomicBool = AtomicBool::new(false);
 #[derive(Debug, Clone, Copy, clap::ValueEnum)]
 pub enum ToneWindow {
     Borderless,
+    Overlay,
     Normal,
 }
 
@@ -50,6 +51,7 @@ pub fn play_tone(
     let window = window
         .map(|kind| match kind {
             ToneWindow::Borderless => create_window(WINDOW_EX_STYLE(0), WS_POPUP, None),
+            ToneWindow::Overlay => create_window(WS_EX_TOOLWINDOW, WS_POPUP, None),
             ToneWindow::Normal => create_window(
                 WINDOW_EX_STYLE(0),
                 WS_OVERLAPPEDWINDOW,

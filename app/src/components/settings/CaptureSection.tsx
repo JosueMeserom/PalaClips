@@ -10,6 +10,7 @@ import {
   stopPreviews,
 } from "../../lib/ipc.ts";
 import { iconUrl } from "../../lib/appIcons.ts";
+import { exeStem } from "../../lib/games.ts";
 import { errorText, t, useT } from "../../lib/i18n.ts";
 import { SettingRow, Switch } from "./Settings.tsx";
 import { ConfigFooter, LoadError, useConfigDraft } from "./configDraft.tsx";
@@ -25,10 +26,6 @@ interface Card {
   processId: number | null;
   exe: string | null;
   state: "live" | "minimized" | "closed";
-}
-
-function exeStem(exe: string): string {
-  return exe.replace(/\.exe$/i, "");
 }
 
 function gameName(config: EngineConfig, exe: string): string {

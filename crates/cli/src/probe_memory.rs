@@ -6,7 +6,7 @@ use palaclips_engine::audio::{AudioSource, AudioTrack, Mixdown};
 use palaclips_engine::capture::VideoCapture;
 use palaclips_engine::clock::Hns;
 use palaclips_engine::encode::{create_device, pick_encoder, video_encoders};
-use palaclips_engine::sources::CurrentGame;
+use palaclips_engine::foreground::CurrentGame;
 use windows::Win32::System::Memory::{
     GetProcessHeaps, HEAP_SUMMARY, HeapSummary, MEM_COMMIT, MEM_IMAGE, MEM_MAPPED, MEM_PRIVATE,
     MEMORY_BASIC_INFORMATION, VirtualQuery,

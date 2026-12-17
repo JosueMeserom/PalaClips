@@ -1,7 +1,7 @@
 import { FolderOpen, Search, X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { iconUrl } from "../../lib/appIcons.ts";
 import { bytes, decibels } from "../../lib/format.ts";
+import { exeStem } from "../../lib/games.ts";
 import { errorText, localeCompare, useT } from "../../lib/i18n.ts";
 import {
   type AppSession,
@@ -16,8 +16,9 @@ import {
   listCaptureTargets,
   pickAppExe,
 } from "../../lib/ipc.ts";
-import { chosenName, trackColor, trackIcon, trackTitle } from "../../lib/tracks.ts";
+import { chosenName, trackColor, trackTitle } from "../../lib/tracks.ts";
 import { MeterBar, useTrackMeter } from "../MeterBar.tsx";
+import { AppGlyph } from "./AppGlyph.tsx";
 import { CalibrationPanel } from "./CalibrationPanel.tsx";
 import { NumberField, Select, Switch } from "./Settings.tsx";
 import { ConfigFooter, LoadError, useConfigDraft } from "./configDraft.tsx";
@@ -74,10 +75,6 @@ function rank(order: string[], exe: string): number {
   return index < 0 ? order.length : index;
 }
 
-function exeStem(exe: string): string {
-  return exe.replace(/\.exe$/i, "");
-}
-
 function meterPosition(peak: number): number {
   const db = decibels(peak);
   return Number.isFinite(db) ? Math.min(1, Math.max(0, (db + 60) / 60)) : 0;
@@ -130,21 +127,6 @@ function NameField({
       className={`h-9 w-full min-w-0 rounded-md border border-transparent bg-transparent px-2 text-[15px] font-semibold hover:border-ink-3 focus:border-ink-3 focus:bg-surface ${muted ? "text-ink-2" : "text-ink"}`}
     />
   );
-}
-
-function AppGlyph({ exe, processId, kind, color }: { exe: string | null; processId: number | null; kind: TrackKind; color: string }) {
-  const [icon, setIcon] = useState<string | null>(null);
-  useEffect(() => {
-    if (!exe || processId === null) return;
-    let current = true;
-    iconUrl(exe, processId).then((url) => current && setIcon(url));
-    return () => {
-      current = false;
-    };
-  }, [exe, processId]);
-  if (icon) return <img src={icon} alt="" className="size-5 shrink-0" />;
-  const Icon = trackIcon(kind);
-  return <Icon size={18} aria-hidden className="shrink-0" style={{ color }} />;
 }
 
 const ROW_COLUMNS = "grid grid-cols-[44px_minmax(0,1fr)_minmax(80px,150px)_10.5rem] items-center gap-x-4";

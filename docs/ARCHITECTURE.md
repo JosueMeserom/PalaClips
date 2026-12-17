@@ -47,7 +47,8 @@ Modules du moteur (`crates/engine/src/`) :
 | `capture` | WGC, énumération écrans/fenêtres, pacer CFR, repli (miniatures : phase 5) | 1 (fait) |
 | `encode` | FFmpeg (rsmpeg) : NVENC/AMF/QSV, encodeurs CPU (`h264_mf`, SVT-AV1), conversion GPU, détection par test réel ; AAC | 1 (fait) / 2 / v1.1 |
 | `audio` | Loopback mix, micro, process loopback, combleur de silences, détection muette | 2-3 (fait) |
-| `sources` | Sessions audio, processus, jeu en cours (`CurrentGame`), périphériques | 3 (fait) |
+| `sources` | Sessions audio, processus, périphériques | 3 (fait) |
+| `foreground` | Fenêtre au premier plan (`ForegroundWatch`), jeu en cours (`CurrentGame`) | 3 (fait) |
 | `mux` | `Mp4Writer` multi-pistes titrées (vidéo, replay) ; MP4 hybride | 1-4 (fait) / 6 |
 | `paths` | Dossiers connus (Vidéos, LocalAppData), nom des clips, mémoire du processus | 4 (fait) |
 | `record` | Enregistrement manuel, découpage, récupération après crash | 6 |
@@ -97,12 +98,23 @@ charges :
   une instance qui apparaît ou disparaît rouvre les flux. Sans racine, la piste attend le retour
   de l'appli.
 - Piste "Jeu" (`AudioSource::Game(CurrentGame)`) : même mécanique, l'exe est le
-  "jeu en cours" de `sources::CurrentGame` : processus fixé par l'utilisateur
+  "jeu en cours" de `foreground::CurrentGame` : processus fixé par l'utilisateur
   (`AudioSettings::game_exe`), sinon l'appli de la fenêtre capturée, sinon la dernière appli
   passée au premier plan en plein écran ou sans bordure (fenêtre qui couvre son écran, sans
-  barre de titre). `ForegroundWatch` (thread dédié, `SetWinEventHook`
-  `EVENT_SYSTEM_FOREGROUND` + `EVENT_OBJECT_LOCATIONCHANGE` de la fenêtre au premier plan)
-  réveille la piste ; elle ne se rouvre que si le jeu change.
+  barre de titre, pas une surcouche). Le classement de l'utilisateur (`EngineConfig::games`)
+  passe devant ces critères : une appli de `always` est le jeu dans n'importe quelle fenêtre et
+  n'est remplacée que par une autre appli de `always`, ou par un jeu reconnu une fois son
+  processus fermé ; une appli de `ignored` ne l'est jamais. Une appli refusée parce que
+  le jeu classé tournait encore est réexaminée chaque seconde et au nommage d'un clip pour le
+  nom, au rattachement de la piste pour le son, et des deux côtés quand une autre fenêtre passe
+  devant ; dans ce dernier cas, elle est oubliée si le jeu classé tourne toujours.
+  Limite : un jeu classé fermé puis relancé en moins d'une seconde derrière cette appli peut
+  séparer le nom du clip et la piste, jusqu'à ce que sa fenêtre repasse devant.
+  Une appli UWP (Microsoft Store) n'est pas reconnue par ce classement quand sa fenêtre
+  appartient à `ApplicationFrameHost.exe`.
+  `ForegroundWatch` (thread dédié, `SetWinEventHook` `EVENT_SYSTEM_FOREGROUND` +
+  `EVENT_OBJECT_LOCATIONCHANGE` de la fenêtre au premier plan) réveille la piste ; elle ne se
+  rouvre que si le jeu change.
 - Piste à zéro numérique alors que la session de l'appli a du signal → `app_track_silent` :
   piste sans échantillon non nul depuis 3 s, puis crête de session des arbres > 0,001 à deux
   vérifications (une par seconde) → une alerte, réarmée dès que la piste reçoit du signal.
@@ -162,20 +174,25 @@ charges :
 **`sources`**
 - Sessions audio actives + crête (`get_iaudiosessionmanager` → `get_audiosessionenumerator` →
   `get_process_id`, `get_audiometerinformation`).
-- Processus (appli non lancée), résolution exe → PID parent, démarrages/arrêts.
-- Jeu en cours (`CurrentGame`) : piste "Jeu", nom des clips (STO-03), galerie (GAL-01/02).
+- Processus (appli non lancée), résolution exe → PID parent, démarrages/arrêts. `is_running` :
+  une liste des processus illisible compte comme une appli ouverte.
 - Périphériques audio et changements du périphérique par défaut.
 - Persistance par nom d'exe / identifiant de périphérique, jamais par PID.
 - Processus par `CreateToolhelp32Snapshot` (PID, PID parent, nom d'exe), sans dépendance.
   PID racines d'une appli (`root_pids`) = processus de cet exe dont le parent n'est pas le même
   exe, triés ; `root_pid` (liste des sessions, jeux) garde le plus petit. L'arbre = la racine et
   tous ses descendants.
-- Fenêtre au premier plan (`foreground_window`) : `GetForegroundWindow` → PID → nom d'exe,
-  rectangle comparé à celui de son écran (thread "per-monitor DPI aware"), style
-  `WS_CAPTION`. Jamais un jeu : PalaClips lui-même et le shell (`explorer.exe`, menu
-  Démarrer, recherche, écran de verrouillage, `ApplicationFrameHost.exe`).
 - Sessions audio de **toutes** les sorties actives (une appli peut jouer ailleurs que sur la
   sortie par défaut) : PID, exe, état, crête `IAudioMeterInformation`.
+
+**`foreground`**
+- Jeu en cours (`CurrentGame`) : piste "Jeu", nom des clips (STO-03), galerie (GAL-01/02).
+- Fenêtre au premier plan (`foreground_window`) : `GetForegroundWindow` → PID → nom d'exe,
+  rectangle comparé à celui de son écran (thread "per-monitor DPI aware"), style
+  `WS_CAPTION` ; surcouche = `WS_EX_TOOLWINDOW`, `WS_EX_NOACTIVATE` ou `WS_EX_TRANSPARENT`.
+  Une fenêtre plein écran qui ne change pas le jeu est notée dans les journaux. Jamais un jeu :
+  PalaClips lui-même, ni le shell (`explorer.exe`, menu Démarrer, recherche, écran de
+  verrouillage, `ApplicationFrameHost.exe`) sauf s'il est classé en jeu.
 
 **`library`**
 - Index SQLite, miniatures, surveillance du dossier, quota, pistes extraites, proxys H.264.
@@ -241,7 +258,8 @@ audio : GetBuffer → pu64QPCPosition (QPC, 100 ns)
   `_2`, `_3`... si deux sauvegardes tombent dans la même seconde. Dossier par défaut : `Vidéos\PalaClips`
   (`StorageSettings::clips_dir`).
 - Redémarrage (RPL-07) : `configure` redémarre la capture et vide le tampon si la zone, la
-  vidéo, l'audio ou le stockage changent ; une nouvelle durée ne fait que changer la fenêtre.
+  vidéo, l'audio, le stockage ou le classement des applis changent ; une
+  nouvelle durée ne fait que changer la fenêtre.
 
 ## 4. Pistes et métadonnées
 
@@ -302,7 +320,7 @@ d'une erreur système.
 | `default_config` | 0 (fait) | configuration par défaut |
 | `get_state` | 5 (fait) | état du moteur (`AppStatus` : état, secondes et octets du tampon, source capturée, pistes dans l'ordre avec leur état, alertes actives une par code) |
 | `get_config` | 5 (fait) | configuration en cours |
-| `set_config { patch }` → `EngineConfig` | 5 (fait) | `patch` = seulement les champs changés, fusionné dans la config en cours (objet sans `kind` : champ par champ ; objet à `kind` et liste : remplacés entiers) ; si la vidéo ou la capture change : limite du codec puis essai réel d'ouverture de l'encodeur à la taille de sortie (refus = `output_too_large` / `output_unsupported` avec codec et taille, rien n'est appliqué) ; valider, enregistrer `settings.json` (écriture atomique), appliquer au moteur (redémarre le replay si la capture ou les sources changent) ; refusé si le fichier vient d'une version plus récente |
+| `set_config { patch }` → `EngineConfig` | 5 (fait) | `patch` = seulement les champs changés, fusionné dans la config en cours (objet sans `kind` : champ par champ ; objet à `kind` et liste : remplacés entiers) ; si la vidéo ou la capture change : limite du codec puis essai réel d'ouverture de l'encodeur à la taille de sortie (refus = `output_too_large` / `output_unsupported` avec codec et taille, rien n'est appliqué) ; valider, enregistrer `settings.json` (écriture atomique), appliquer au moteur (redémarre le replay si la capture, les sources ou le classement des applis changent) ; refusé si le fichier vient d'une version plus récente |
 | `get_autostart` / `set_autostart { enabled }` | 5 (fait) | démarrage avec Windows (APP-04, `tauri-plugin-autostart` 2.7, clé `Run` de l'utilisateur) ; lancé avec `--autostart` : zone de notification seulement, aucune fenêtre ni WebView2, puis "armer au démarrage" comme d'habitude |
 | `get_feedback` / `set_feedback { feedback }` | 5 (fait) | confirmation de sauvegarde : `{ sound, toast }` (RPL-06), enregistrée dans `settings.json` |
 | `get_player` / `set_player { player }` | v1.4 | lecteur : `{ mute_full_mix }` (vrai par défaut), enregistré dans `settings.json` |

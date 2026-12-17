@@ -23,7 +23,8 @@ use crate::clock::Hns;
 use crate::encode::AacEncoder;
 use crate::error::{EngineError, Result};
 use crate::events::{EngineEvent, Localized, Severity, TrackState};
-use crate::sources::{self, ForegroundWatch, ForegroundWindow};
+use crate::foreground::{ForegroundWatch, ForegroundWindow};
+use crate::sources;
 
 const BUFFER_DURATION_HNS: i64 = 2_000_000;
 const BYTES_PER_FRAME: usize = CHANNELS * size_of::<f32>();
@@ -582,6 +583,11 @@ impl Worker {
 
     fn attach(&mut self) -> Option<AttachedApp> {
         self.update_game();
+        if let AudioSource::Game(game) = &mut self.source
+            && game.recheck(sources::is_running)
+        {
+            tracing::info!(track = %self.title, to = ?game.exe_name(), "la piste Jeu suit le nouveau jeu, l'ancien est fermé");
+        }
         let exe_name = match &self.source {
             AudioSource::Application { exe_name } => exe_name.clone(),
             AudioSource::Game(game) => game.exe_name()?.to_owned(),
@@ -626,8 +632,8 @@ impl Worker {
         let mut changed = false;
         for window in foreground.windows.try_iter() {
             let from = game.exe_name().map(str::to_owned);
-            if game.on_foreground(&window) {
-                tracing::info!(track = %self.title, ?from, to = %window.exe_name, "la piste Jeu suit le nouveau jeu");
+            if game.on_foreground(&window, sources::is_running) {
+                tracing::info!(track = %self.title, ?from, to = ?game.exe_name(), "la piste Jeu suit le nouveau jeu");
                 changed = true;
             }
         }
