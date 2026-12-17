@@ -13,6 +13,7 @@ New-Item -ItemType Directory -Force $workDir, $journalDir | Out-Null
 $journal = Join-Path $journalDir "$Name-$(Get-Date -Format "yyyy-MM-dd_HH-mm").txt"
 $gameExe = Join-Path $workDir "tone-game.exe"
 $toolExe = Join-Path $workDir "tone-tool.exe"
+$otherExe = Join-Path $workDir "tone-other.exe"
 
 function Write-Journal([string]$Line) {
     $Line | Tee-Object -FilePath $journal -Append | Write-Host
@@ -58,14 +59,16 @@ function Get-GameTones([string]$Clip) {
     }
 }
 
-function Test-Case([string]$Label, [string]$GameWindow, [string]$ToolWindow, [string]$Lists, [switch]$CloseGame) {
+function Test-Case([string]$Label, [string]$GameWindow, [string]$ToolWindow, [string]$Lists, [switch]$CloseGame, [switch]$LeaveTool) {
     $clips = Join-Path $workDir "clips"
     Remove-Item $clips -Recurse -Force -ErrorAction SilentlyContinue
+    if (Test-Path $clips) { throw "le dossier $clips n'a pas pu être vidé" }
     $tones = @()
     $replay = $null
     try {
         $tones += Start-Tone $gameExe 440 $GameWindow
         $tones += Start-Tone $toolExe 880 $ToolWindow
+        if ($LeaveTool) { $tones += Start-Tone $otherExe 220 "normal" }
         Start-Sleep -Seconds 3
         $game = Get-ToneWindow $tones[0]
         $tool = Get-ToneWindow $tones[1]
@@ -80,7 +83,9 @@ function Test-Case([string]$Label, [string]$GameWindow, [string]$ToolWindow, [st
         Set-Focus $tool "l'outil"
         Start-Sleep -Seconds 3
         if ($CloseGame) { Stop-Process -Id $tones[0].Id -Force }
-        Start-Sleep -Seconds 5
+        Start-Sleep -Seconds 4
+        if ($LeaveTool) { Set-Focus (Get-ToneWindow $tones[2]) "l'autre appli" }
+        Start-Sleep -Seconds 1
         $replay.StandardInput.WriteLine("")
         Start-Sleep -Seconds 4
         $replay.StandardInput.WriteLine("q")
@@ -120,17 +125,19 @@ try {
     $cli = Join-Path $root "target\release\palaclips-cli.exe"
     Copy-Item $cli $gameExe -Force
     Copy-Item $cli $toolExe -Force
+    Copy-Item $cli $otherExe -Force
     Write-Journal "$(Get-Date -Format s) $Name : jeu 440 Hz (tone-game.exe), outil 880 Hz (tone-tool.exe) mis au premier plan pendant le replay"
     $results += Test-Case "outil ignoré" "borderless" "borderless" "--ignore-game tone-tool.exe"
     $results += Test-Case "jeu classé" "borderless" "borderless" "--always-game tone-game.exe"
     $results += Test-Case "outil en surcouche, rien de classé" "borderless" "overlay" ""
     $results += Test-Case "jeu classé dans une fenêtre normale" "normal" "borderless" "--always-game tone-game.exe"
     $results += Test-Case "jeu classé fermé pendant que l'outil est devant" "borderless" "borderless" "--always-game tone-game.exe" -CloseGame
+    $results += Test-Case "jeu classé fermé, puis une autre fenêtre devant" "borderless" "borderless" "--always-game tone-game.exe" -CloseGame -LeaveTool
 } catch {
     Write-Journal "ÉCHEC : $_"
     $results += $false
 } finally {
-    Remove-Item $gameExe, $toolExe -Force -ErrorAction SilentlyContinue
+    Remove-Item $gameExe, $toolExe, $otherExe -Force -ErrorAction SilentlyContinue
     if ($previous -ne 0) { [PalaClips.Windows]::SetForegroundWindow($previous) | Out-Null }
     Write-Journal "$(Get-Date -Format s) $($results.Where({ $_ }).Count) cas réussis sur $($results.Count), fenêtres de test fermées, clips supprimés, journal $journal"
 }
