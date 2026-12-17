@@ -42,23 +42,21 @@ export function GamesSection() {
     if (moved.current === null) return;
     const row = pageRef.current?.querySelector(`[data-exe="${CSS.escape(moved.current)}"]`);
     moved.current = null;
-    (row?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"], button') ?? pageRef.current)?.focus();
+    const target = row?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]') ?? row?.querySelector("button");
+    (target ?? pageRef.current)?.focus();
   });
 
   useEffect(() => {
     let current = true;
     const refresh = () =>
-      Promise.all([listAppSessions(), listCaptureTargets()])
-        .then(
-          ([nextSessions, nextTargets]) => {
-            if (!current) return;
-            setListError(null);
-            setSessions(nextSessions);
-            setTargets(nextTargets);
-          },
-          (failure) => current && setListError(errorText(failure)),
-        )
-        .finally(() => current && setLoaded(true));
+      Promise.allSettled([listAppSessions(), listCaptureTargets()]).then(([nextSessions, nextTargets]) => {
+        if (!current) return;
+        if (nextSessions.status === "fulfilled") setSessions(nextSessions.value);
+        if (nextTargets.status === "fulfilled") setTargets(nextTargets.value);
+        const failed = [nextSessions, nextTargets].find((result) => result.status === "rejected");
+        setListError(failed ? errorText(failed.reason) : null);
+        setLoaded(true);
+      });
     refresh();
     window.addEventListener("focus", refresh);
     return () => {
