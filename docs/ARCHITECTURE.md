@@ -105,9 +105,9 @@ charges :
   passe devant ces critères : une appli de `always` est le jeu dans n'importe quelle fenêtre et
   n'est remplacée que par une autre appli de `always`, ou par un jeu reconnu une fois son
   processus fermé ; une appli de `ignored` ne l'est jamais. Une appli refusée parce que
-  le jeu classé tournait encore est réexaminée au nommage d'un clip, au rattachement de la
-  piste et quand une autre fenêtre passe devant, puis oubliée dans ce dernier cas si le jeu
-  classé tourne toujours. Une appli UWP (Microsoft Store) n'est pas reconnue
+  le jeu classé tournait encore est réexaminée chaque seconde et au nommage d'un clip pour le
+  nom, au rattachement de la piste pour le son, et des deux côtés quand une autre fenêtre passe
+  devant ; dans ce dernier cas, elle est oubliée si le jeu classé tourne toujours. Une appli UWP (Microsoft Store) n'est pas reconnue
   par ce classement quand sa fenêtre appartient à `ApplicationFrameHost.exe`.
   `ForegroundWatch` (thread dédié, `SetWinEventHook` `EVENT_SYSTEM_FOREGROUND` +
   `EVENT_OBJECT_LOCATIONCHANGE` de la fenêtre au premier plan) réveille la piste ; elle ne se
@@ -171,22 +171,25 @@ charges :
 **`sources`**
 - Sessions audio actives + crête (`get_iaudiosessionmanager` → `get_audiosessionenumerator` →
   `get_process_id`, `get_audiometerinformation`).
-- Processus (appli non lancée), résolution exe → PID parent, démarrages/arrêts.
-- Jeu en cours (`CurrentGame`) : piste "Jeu", nom des clips (STO-03), galerie (GAL-01/02).
+- Processus (appli non lancée), résolution exe → PID parent, démarrages/arrêts. `is_running` :
+  une liste des processus illisible compte comme une appli ouverte.
 - Périphériques audio et changements du périphérique par défaut.
 - Persistance par nom d'exe / identifiant de périphérique, jamais par PID.
 - Processus par `CreateToolhelp32Snapshot` (PID, PID parent, nom d'exe), sans dépendance.
   PID racines d'une appli (`root_pids`) = processus de cet exe dont le parent n'est pas le même
   exe, triés ; `root_pid` (liste des sessions, jeux) garde le plus petit. L'arbre = la racine et
   tous ses descendants.
+- Sessions audio de **toutes** les sorties actives (une appli peut jouer ailleurs que sur la
+  sortie par défaut) : PID, exe, état, crête `IAudioMeterInformation`.
+
+**`foreground`**
+- Jeu en cours (`CurrentGame`) : piste "Jeu", nom des clips (STO-03), galerie (GAL-01/02).
 - Fenêtre au premier plan (`foreground_window`) : `GetForegroundWindow` → PID → nom d'exe,
   rectangle comparé à celui de son écran (thread "per-monitor DPI aware"), style
   `WS_CAPTION` ; surcouche = `WS_EX_TOOLWINDOW`, `WS_EX_NOACTIVATE` ou `WS_EX_TRANSPARENT`.
   Une fenêtre plein écran qui ne change pas le jeu est notée dans les journaux. Jamais un jeu :
   PalaClips lui-même, ni le shell (`explorer.exe`, menu Démarrer, recherche, écran de
   verrouillage, `ApplicationFrameHost.exe`) sauf s'il est classé en jeu.
-- Sessions audio de **toutes** les sorties actives (une appli peut jouer ailleurs que sur la
-  sortie par défaut) : PID, exe, état, crête `IAudioMeterInformation`.
 
 **`library`**
 - Index SQLite, miniatures, surveillance du dossier, quota, pistes extraites, proxys H.264.
@@ -252,7 +255,7 @@ audio : GetBuffer → pu64QPCPosition (QPC, 100 ns)
   `_2`, `_3`... si deux sauvegardes tombent dans la même seconde. Dossier par défaut : `Vidéos\PalaClips`
   (`StorageSettings::clips_dir`).
 - Redémarrage (RPL-07) : `configure` redémarre la capture et vide le tampon si la zone, la
-  vidéo, l'audio ou le stockage changent ; une nouvelle durée ne fait que changer la fenêtre.
+  vidéo, l'audio, le stockage ou le classement des applis changent ; une nouvelle durée ne fait que changer la fenêtre.
 
 ## 4. Pistes et métadonnées
 
