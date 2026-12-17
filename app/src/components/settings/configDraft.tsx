@@ -26,6 +26,7 @@ export function useConfigDraft(page?: Key): { config: ConfigDraft | null; loadEr
   const [patch, setPatch] = useState<ConfigPatch>({});
   const [state, setState] = useState<EngineState>("idle");
   const armed = state !== "idle";
+  const recording = state === "recording";
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<Key | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -76,7 +77,7 @@ export function useConfigDraft(page?: Key): { config: ConfigDraft | null; loadEr
   usePendingChange(
     page ?? "",
     page && pendingRestart
-      ? { page, restarts: true, apply: () => save(latest.current.patch), discard: () => setPatch({}) }
+      ? { page, restarts: true, recording, apply: () => save(latest.current.patch), discard: () => setPatch({}) }
       : null,
   );
 
@@ -88,7 +89,7 @@ export function useConfigDraft(page?: Key): { config: ConfigDraft | null; loadEr
       saved,
       draft,
       armed,
-      recording: state === "recording",
+      recording,
       pendingRestart,
       error,
       notice,
