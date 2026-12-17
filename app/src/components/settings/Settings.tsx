@@ -1,4 +1,5 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { GamesSection } from "./GamesSection.tsx";
 import { GeneralSection } from "./GeneralSection.tsx";
 import { useT } from "../../lib/i18n.ts";
 import { HotkeysSection } from "./HotkeysSection.tsx";
@@ -6,9 +7,9 @@ import { RecordingSection } from "./RecordingSection.tsx";
 import { ReplaySection } from "./ReplaySection.tsx";
 import { StorageSection } from "./StorageSection.tsx";
 
-export type SectionId = "replay" | "recording" | "hotkeys" | "storage" | "general";
+export type SectionId = "replay" | "recording" | "games" | "hotkeys" | "storage" | "general";
 
-const SECTIONS: SectionId[] = ["replay", "recording", "hotkeys", "storage", "general"];
+const SECTIONS: SectionId[] = ["replay", "recording", "games", "hotkeys", "storage", "general"];
 
 export function SettingRow({
   label,
@@ -246,6 +247,7 @@ export function Settings({
         {section === "general" && <GeneralSection />}
         {section === "replay" && <ReplaySection focusKey={focusKey} />}
         {section === "recording" && <RecordingSection />}
+        {section === "games" && <GamesSection />}
         {section === "storage" && <StorageSection />}
       </section>
     </div>

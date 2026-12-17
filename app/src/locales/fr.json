@@ -210,6 +210,7 @@
     "sections": {
       "replay": "Replay & qualité",
       "recording": "Enregistrement",
+      "games": "Jeux",
       "hotkeys": "Raccourcis",
       "storage": "Stockage",
       "general": "Général"
@@ -270,6 +271,21 @@
       "conflict": "Conflit détecté avec une autre application.",
       "noConflict": "Aucun conflit détecté.",
       "readers": "Discord et l'overlay NVIDIA lisent le clavier sans déclarer leurs raccourcis à Windows : vérifie‑les (Discord : Paramètres → Raccourcis ; NVIDIA : Alt+Z → Paramètres → Raccourcis clavier)."
+    },
+    "games": {
+      "help": "PalaClips prend pour un jeu l'appli dont la fenêtre couvre tout l'écran. Si une appli est prise pour un jeu, ignore-la ; si un jeu n'est pas reconnu, ajoute-le.",
+      "windowCapture": "Tu captures une fenêtre : son appli est toujours le jeu. Cette liste sert quand tu captures un écran.",
+      "listed": "Applis classées",
+      "empty": "Aucune appli classée.",
+      "always": "Jeu",
+      "ignored": "Ignorée",
+      "markGame": "C'est un jeu",
+      "ignore": "Ignorer",
+      "roleOf": "{name} : jeu ou appli ignorée",
+      "remove": "Retirer {name}",
+      "markGameNamed": "C'est un jeu : {name}",
+      "ignoreNamed": "Ignorer {name}",
+      "alreadyListed": "{name} est déjà dans la liste."
     },
     "storage": {
       "folder": "Dossier des clips",
@@ -471,7 +487,7 @@
   },
   "dialog": {
     "clipsDir": "Dossier des clips",
-    "pickApp": "Appli à capturer",
+    "pickApp": "Choisir une appli",
     "applications": "Applications",
     "diagnostic": "Exporter un diagnostic",
     "compressFiles": "Vidéos à compresser",
