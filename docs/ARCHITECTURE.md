@@ -107,8 +107,9 @@ charges :
   processus fermé ; une appli de `ignored` ne l'est jamais. Une appli refusée parce que
   le jeu classé tournait encore est réexaminée chaque seconde et au nommage d'un clip pour le
   nom, au rattachement de la piste pour le son, et des deux côtés quand une autre fenêtre passe
-  devant ; dans ce dernier cas, elle est oubliée si le jeu classé tourne toujours. Une
-  appli UWP (Microsoft Store) n'est pas reconnue par ce classement quand sa fenêtre appartient à
+  devant ; dans ce dernier cas, elle est oubliée si le jeu classé tourne toujours.
+  Limite : un jeu classé fermé puis relancé en moins d'une seconde derrière cette appli peut
+  séparer le nom du clip et la piste, jusqu'à ce que sa fenêtre repasse devant. Une appli UWP (Microsoft Store) n'est pas reconnue par ce classement quand sa fenêtre appartient à
   `ApplicationFrameHost.exe`.
   `ForegroundWatch` (thread dédié, `SetWinEventHook` `EVENT_SYSTEM_FOREGROUND` +
   `EVENT_OBJECT_LOCATIONCHANGE` de la fenêtre au premier plan) réveille la piste ; elle ne se
@@ -256,7 +257,8 @@ audio : GetBuffer → pu64QPCPosition (QPC, 100 ns)
   `_2`, `_3`... si deux sauvegardes tombent dans la même seconde. Dossier par défaut : `Vidéos\PalaClips`
   (`StorageSettings::clips_dir`).
 - Redémarrage (RPL-07) : `configure` redémarre la capture et vide le tampon si la zone, la
-  vidéo, l'audio, le stockage ou le classement des applis changent ; une nouvelle durée ne fait que changer la fenêtre.
+  vidéo, l'audio, le stockage ou le classement des applis changent ; une
+  nouvelle durée ne fait que changer la fenêtre.
 
 ## 4. Pistes et métadonnées
 
