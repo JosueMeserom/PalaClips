@@ -57,6 +57,7 @@ impl ForegroundWindow {
 pub struct CurrentGame {
     fixed: Option<String>,
     last: Option<String>,
+    refused: Option<ForegroundWindow>,
     lists: GameSettings,
 }
 
@@ -85,6 +86,7 @@ impl CurrentGame {
         window: &ForegroundWindow,
         is_running: impl FnOnce(&str) -> bool,
     ) -> bool {
+        self.refused = None;
         let unchanged = self
             .last
             .as_ref()
@@ -97,10 +99,17 @@ impl CurrentGame {
             && self.lists.is_always(last)
             && is_running(last)
         {
+            self.refused = Some(window.clone());
             return false;
         }
         self.last = Some(window.exe_name.clone());
         true
+    }
+
+    pub fn recheck(&mut self, is_running: impl FnOnce(&str) -> bool) -> bool {
+        self.refused
+            .take()
+            .is_some_and(|window| self.on_foreground(&window, is_running))
     }
 
     fn recognizes(&self, window: &ForegroundWindow) -> bool {
@@ -219,6 +228,9 @@ impl ForegroundWatch {
                             WINEVENT_OUTOFCONTEXT,
                         )
                     });
+                if hooks.iter().any(HWINEVENTHOOK::is_invalid) {
+                    tracing::warn!("suivi du premier plan incomplet : un changement de jeu peut passer inaperçu");
+                }
                 report_foreground();
                 ready_tx.send(thread_id).ok();
                 // SAFETY: standard message loop on the thread that owns the hooks.
@@ -440,6 +452,29 @@ mod tests {
         assert!(game.on_foreground(&window("cs2.exe", true, false), running));
         assert!(game.on_foreground(&tool, |exe| exe != "cs2.exe"));
         assert_eq!(game.exe_name(), Some("Tools3000.exe"));
+    }
+
+    #[test]
+    fn the_app_in_front_becomes_the_game_once_the_listed_game_is_closed() {
+        let mut game = with_lists(&[DELTA_FORCE], &[]);
+        game.on_foreground(&window(DELTA_FORCE, true, false), running);
+        let next = window("cs2.exe", true, false);
+        assert!(!game.on_foreground(&next, running));
+        assert!(!game.recheck(running));
+        assert_eq!(game.exe_name(), Some(DELTA_FORCE));
+        assert!(game.recheck(|_| false));
+        assert_eq!(game.exe_name(), Some("cs2.exe"));
+        assert!(!game.recheck(|_| false));
+    }
+
+    #[test]
+    fn an_app_no_longer_in_front_does_not_replace_the_closed_game() {
+        let mut game = with_lists(&[DELTA_FORCE], &[]);
+        game.on_foreground(&window(DELTA_FORCE, true, false), running);
+        game.on_foreground(&window("cs2.exe", true, false), running);
+        game.on_foreground(&window("explorer.exe", true, false), running);
+        assert!(!game.recheck(|_| false));
+        assert_eq!(game.exe_name(), Some(DELTA_FORCE));
     }
 
     #[test]

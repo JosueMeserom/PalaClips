@@ -1667,7 +1667,11 @@ impl Pipeline {
     }
 
     fn game_exe(&self) -> Option<String> {
-        self.game.lock().exe_name().map(str::to_owned)
+        let mut game = self.game.lock();
+        if game.recheck(sources::is_running) {
+            tracing::info!(game = ?game.exe_name(), "jeu en cours, l'ancien est fermé");
+        }
+        game.exe_name().map(str::to_owned)
     }
 
     fn save(

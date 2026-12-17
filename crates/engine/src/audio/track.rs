@@ -583,6 +583,11 @@ impl Worker {
 
     fn attach(&mut self) -> Option<AttachedApp> {
         self.update_game();
+        if let AudioSource::Game(game) = &mut self.source
+            && game.recheck(sources::is_running)
+        {
+            tracing::info!(track = %self.title, to = ?game.exe_name(), "la piste Jeu suit le nouveau jeu, l'ancien est fermé");
+        }
         let exe_name = match &self.source {
             AudioSource::Application { exe_name } => exe_name.clone(),
             AudioSource::Game(game) => game.exe_name()?.to_owned(),
