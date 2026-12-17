@@ -218,6 +218,7 @@
     "apply": "Appliquer",
     "cancel": "Annuler",
     "restartWarning": "Appliquer redémarre le replay : les secondes en mémoire seront perdues.",
+    "restartAfterRecording": "Un enregistrement est en cours : le changement s'appliquera à la fin. Si le replay est armé, il redémarrera alors et les secondes en mémoire seront perdues.",
     "applied": "Réglages appliqués",
     "general": {
       "autostart": "Démarrer avec Windows",

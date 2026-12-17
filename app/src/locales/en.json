@@ -218,6 +218,7 @@
     "apply": "Apply",
     "cancel": "Cancel",
     "restartWarning": "Applying restarts the replay: the seconds in memory will be lost.",
+    "restartAfterRecording": "A recording is running: the change applies when it ends. If the replay is armed, it then restarts and the seconds in memory will be lost.",
     "applied": "Settings applied",
     "general": {
       "autostart": "Start with Windows",
