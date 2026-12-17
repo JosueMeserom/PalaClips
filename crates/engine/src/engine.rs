@@ -39,7 +39,7 @@ use crate::replay::{
     buffer_memory_bytes, buffer_window, estimate_buffer_bytes, estimate_file_bytes, forget_saved,
     plan_clip, share_packet,
 };
-use crate::sources::{CurrentGame, ForegroundWatch};
+use crate::sources::{self, CurrentGame, ForegroundWatch};
 use crate::{games, paths};
 
 const COMMAND_QUEUE: usize = 16;
@@ -399,6 +399,7 @@ pub fn try_video_output(config: &EngineConfig, encoders: &[EncoderInfo]) -> Resu
 
 fn current_game(config: &EngineConfig) -> CurrentGame {
     CurrentGame::new(config.audio.game_exe.clone(), &config.capture)
+        .with_lists(config.games.clone())
 }
 
 fn ring_window(config: &EngineConfig) -> Hns {
@@ -413,6 +414,7 @@ pub fn needs_restart(old: &EngineConfig, new: &EngineConfig) -> bool {
         || old.video != new.video
         || !old.audio.same_sources(&new.audio)
         || old.replay.storage != new.replay.storage
+        || old.games != new.games
 }
 
 fn changed_sections(old: &EngineConfig, new: &EngineConfig) -> Vec<&'static str> {
@@ -423,6 +425,7 @@ fn changed_sections(old: &EngineConfig, new: &EngineConfig) -> Vec<&'static str>
         ("replay", old.replay != new.replay),
         ("record", old.record != new.record),
         ("storage", old.storage != new.storage),
+        ("games", old.games != new.games),
     ]
     .into_iter()
     .filter_map(|(name, changed)| changed.then_some(name))
@@ -1055,8 +1058,10 @@ impl Pipeline {
             let game = game.clone();
             Some(ForegroundWatch::start(move |window| {
                 let mut game = game.lock();
-                if game.on_foreground(&window) {
+                if game.on_foreground(&window, sources::is_running) {
                     tracing::info!(game = ?game.exe_name(), "jeu en cours");
+                } else if window.covers_monitor {
+                    tracing::info!(?window, game = ?game.exe_name(), "fenêtre plein écran, jeu inchangé");
                 }
             })?)
         } else {

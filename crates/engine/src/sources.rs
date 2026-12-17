@@ -23,12 +23,13 @@ use windows::Win32::UI::HiDpi::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CHILDID_SELF, DispatchMessageW, EVENT_OBJECT_LOCATIONCHANGE, EVENT_SYSTEM_FOREGROUND,
-    GWL_STYLE, GetForegroundWindow, GetMessageW, GetWindowLongW, GetWindowRect,
+    GWL_EXSTYLE, GWL_STYLE, GetForegroundWindow, GetMessageW, GetWindowLongW, GetWindowRect,
     GetWindowThreadProcessId, MSG, OBJID_WINDOW, PM_NOREMOVE, PeekMessageW, PostThreadMessageW,
-    WINEVENT_OUTOFCONTEXT, WM_QUIT, WS_CAPTION,
+    WINEVENT_OUTOFCONTEXT, WM_QUIT, WS_CAPTION, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    WS_EX_TRANSPARENT,
 };
 
-use crate::config::CaptureTarget;
+use crate::config::{CaptureTarget, GameSettings};
 use crate::error::{EngineError, Result};
 
 const SNAPSHOT_MAX_AGE: Duration = Duration::from_millis(500);
@@ -187,12 +188,14 @@ pub struct ForegroundWindow {
     pub exe_name: String,
     pub covers_monitor: bool,
     pub has_caption: bool,
+    pub overlay: bool,
 }
 
 impl ForegroundWindow {
     pub fn is_game(&self) -> bool {
         self.covers_monitor
             && !self.has_caption
+            && !self.overlay
             && self.pid != std::process::id()
             && !SHELL_EXES
                 .iter()
@@ -204,6 +207,7 @@ impl ForegroundWindow {
 pub struct CurrentGame {
     fixed: Option<String>,
     last: Option<String>,
+    lists: GameSettings,
 }
 
 impl CurrentGame {
@@ -212,28 +216,57 @@ impl CurrentGame {
             CaptureTarget::Window { exe_name, .. } => Some(exe_name.clone()),
             _ => None,
         });
-        Self { fixed, last: None }
+        Self {
+            fixed,
+            ..Self::default()
+        }
+    }
+
+    pub fn with_lists(self, lists: GameSettings) -> Self {
+        Self { lists, ..self }
     }
 
     pub fn follows_foreground(&self) -> bool {
         self.fixed.is_none()
     }
 
-    pub fn on_foreground(&mut self, window: &ForegroundWindow) -> bool {
+    pub fn on_foreground(
+        &mut self,
+        window: &ForegroundWindow,
+        is_running: impl FnOnce(&str) -> bool,
+    ) -> bool {
         let unchanged = self
             .last
             .as_ref()
             .is_some_and(|last| last.eq_ignore_ascii_case(&window.exe_name));
-        if !self.follows_foreground() || !window.is_game() || unchanged {
+        if !self.follows_foreground() || unchanged || !self.recognizes(window) {
+            return false;
+        }
+        if !self.lists.is_always(&window.exe_name)
+            && let Some(last) = &self.last
+            && self.lists.is_always(last)
+            && is_running(last)
+        {
             return false;
         }
         self.last = Some(window.exe_name.clone());
         true
     }
 
+    fn recognizes(&self, window: &ForegroundWindow) -> bool {
+        if self.lists.is_always(&window.exe_name) {
+            return window.pid != std::process::id();
+        }
+        window.is_game() && !self.lists.is_ignored(&window.exe_name)
+    }
+
     pub fn exe_name(&self) -> Option<&str> {
         self.fixed.as_deref().or(self.last.as_deref())
     }
+}
+
+pub fn is_running(exe_name: &str) -> bool {
+    recent_processes().is_ok_and(|list| root_pid(&list, exe_name).is_some())
 }
 
 pub fn foreground_window() -> Option<ForegroundWindow> {
@@ -250,7 +283,7 @@ fn foreground_geometry() -> Option<ForegroundWindow> {
         ..Default::default()
     };
     // SAFETY: read-only queries on the current foreground window; every out pointer is a local.
-    let style = unsafe {
+    let (style, ex_style) = unsafe {
         let window = GetForegroundWindow();
         if window.is_invalid() {
             return None;
@@ -261,7 +294,10 @@ fn foreground_geometry() -> Option<ForegroundWindow> {
         if !GetMonitorInfoW(screen, &mut monitor).as_bool() {
             return None;
         }
-        GetWindowLongW(window, GWL_STYLE) as u32
+        (
+            GetWindowLongW(window, GWL_STYLE) as u32,
+            GetWindowLongW(window, GWL_EXSTYLE) as u32,
+        )
     };
     if pid == 0 {
         return None;
@@ -275,6 +311,7 @@ fn foreground_geometry() -> Option<ForegroundWindow> {
             && rect.right >= screen.right
             && rect.bottom >= screen.bottom,
         has_caption: style & WS_CAPTION.0 == WS_CAPTION.0,
+        overlay: ex_style & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT).0 != 0,
     })
 }
 
@@ -394,13 +431,11 @@ fn report_foreground() {
     WATCH.with_borrow_mut(|state| {
         let Some(state) = state else { return };
         if let Some(last) = &state.last {
-            if (last.pid, last.covers_monitor, last.has_caption)
-                == (window.pid, window.covers_monitor, window.has_caption)
-            {
-                return;
-            }
             if last.pid == window.pid {
                 window.exe_name = last.exe_name.clone();
+            }
+            if *last == window {
+                return;
             }
         }
         if window.exe_name.is_empty() {
@@ -663,7 +698,16 @@ mod tests {
             exe_name: exe_name.into(),
             covers_monitor,
             has_caption,
+            overlay: false,
         }
+    }
+
+    fn running(_: &str) -> bool {
+        true
+    }
+
+    fn closed(_: &str) -> bool {
+        false
     }
 
     fn monitor_capture() -> CurrentGame {
@@ -680,55 +724,58 @@ mod tests {
     #[test]
     fn fullscreen_and_borderless_windows_become_the_game() {
         let mut game = monitor_capture();
-        assert!(game.on_foreground(&window("FortniteClient-Win64-Shipping.exe", true, false)));
+        assert!(game.on_foreground(
+            &window("FortniteClient-Win64-Shipping.exe", true, false),
+            running
+        ));
         assert_eq!(game.exe_name(), Some("FortniteClient-Win64-Shipping.exe"));
-        assert!(game.on_foreground(&window("cs2.exe", true, false)));
+        assert!(game.on_foreground(&window("cs2.exe", true, false), running));
         assert_eq!(game.exe_name(), Some("cs2.exe"));
     }
 
     #[test]
     fn alt_tab_to_a_windowed_or_maximized_app_keeps_the_game() {
         let mut game = monitor_capture();
-        game.on_foreground(&window("cs2.exe", true, false));
-        assert!(!game.on_foreground(&window("Discord.exe", false, true)));
-        assert!(!game.on_foreground(&window("chrome.exe", true, true)));
-        assert!(!game.on_foreground(&window("WindowsTerminal.exe", false, true)));
+        game.on_foreground(&window("cs2.exe", true, false), running);
+        assert!(!game.on_foreground(&window("Discord.exe", false, true), running));
+        assert!(!game.on_foreground(&window("chrome.exe", true, true), running));
+        assert!(!game.on_foreground(&window("WindowsTerminal.exe", false, true), running));
         assert_eq!(game.exe_name(), Some("cs2.exe"));
     }
 
     #[test]
     fn a_windowed_app_is_never_the_game() {
         let mut game = monitor_capture();
-        assert!(!game.on_foreground(&window("Discord.exe", false, true)));
-        assert!(!game.on_foreground(&window("popup.exe", false, false)));
+        assert!(!game.on_foreground(&window("Discord.exe", false, true), running));
+        assert!(!game.on_foreground(&window("popup.exe", false, false), running));
         assert_eq!(game.exe_name(), None);
     }
 
     #[test]
     fn desktop_shell_and_palaclips_never_become_the_game() {
         let mut game = monitor_capture();
-        assert!(!game.on_foreground(&window("explorer.exe", true, false)));
-        assert!(!game.on_foreground(&window("SearchHost.exe", true, false)));
+        assert!(!game.on_foreground(&window("explorer.exe", true, false), running));
+        assert!(!game.on_foreground(&window("SearchHost.exe", true, false), running));
         let own = ForegroundWindow {
             pid: std::process::id(),
             ..window("palaclips.exe", true, false)
         };
-        assert!(!game.on_foreground(&own));
+        assert!(!game.on_foreground(&own, running));
         assert_eq!(game.exe_name(), None);
     }
 
     #[test]
     fn the_same_game_in_another_case_is_not_a_change() {
         let mut game = monitor_capture();
-        game.on_foreground(&window("cs2.exe", true, false));
-        assert!(!game.on_foreground(&window("CS2.EXE", true, false)));
+        game.on_foreground(&window("cs2.exe", true, false), running);
+        assert!(!game.on_foreground(&window("CS2.EXE", true, false), running));
     }
 
     #[test]
     fn a_window_capture_follows_the_captured_app() {
         let mut game = CurrentGame::new(None, &window_capture("Minecraft.Windows.exe"));
         assert!(!game.follows_foreground());
-        assert!(!game.on_foreground(&window("cs2.exe", true, false)));
+        assert!(!game.on_foreground(&window("cs2.exe", true, false), running));
         assert_eq!(game.exe_name(), Some("Minecraft.Windows.exe"));
     }
 
@@ -736,10 +783,70 @@ mod tests {
     fn a_pinned_process_wins_over_everything() {
         let target = window_capture("Minecraft.Windows.exe");
         let mut game = CurrentGame::new(Some("javaw.exe".into()), &target);
-        assert!(!game.on_foreground(&window("cs2.exe", true, false)));
+        assert!(!game.on_foreground(&window("cs2.exe", true, false), running));
         assert_eq!(game.exe_name(), Some("javaw.exe"));
         let pinned = CurrentGame::new(Some("javaw.exe".into()), &CaptureTarget::PrimaryMonitor);
         assert_eq!(pinned.exe_name(), Some("javaw.exe"));
+    }
+
+    const DELTA_FORCE: &str = "DeltaForceClient-Win64-Shipping.exe";
+
+    fn with_lists(always: &[&str], ignored: &[&str]) -> CurrentGame {
+        monitor_capture().with_lists(GameSettings {
+            always: always.iter().map(|exe| exe.to_string()).collect(),
+            ignored: ignored.iter().map(|exe| exe.to_string()).collect(),
+        })
+    }
+
+    #[test]
+    fn an_ignored_app_never_takes_the_place_of_the_game() {
+        let mut game = with_lists(&[], &["tools3000.exe"]);
+        assert!(!game.on_foreground(&window("Tools3000.exe", true, false), running));
+        assert_eq!(game.exe_name(), None);
+        game.on_foreground(&window(DELTA_FORCE, true, false), running);
+        assert!(!game.on_foreground(&window("Tools3000.exe", true, false), running));
+        assert_eq!(game.exe_name(), Some(DELTA_FORCE));
+    }
+
+    #[test]
+    fn a_listed_game_is_recognized_in_any_window() {
+        let mut game = with_lists(&["deltaforceclient-win64-shipping.exe"], &[]);
+        assert!(game.on_foreground(&window(DELTA_FORCE, false, true), running));
+        assert_eq!(game.exe_name(), Some(DELTA_FORCE));
+    }
+
+    #[test]
+    fn a_listed_game_keeps_its_place_while_it_runs() {
+        let mut game = with_lists(&[DELTA_FORCE, "cs2.exe"], &[]);
+        game.on_foreground(&window(DELTA_FORCE, true, false), running);
+        assert!(!game.on_foreground(&window("Tools3000.exe", true, false), running));
+        assert_eq!(game.exe_name(), Some(DELTA_FORCE));
+        assert!(game.on_foreground(&window("cs2.exe", true, false), running));
+        assert!(game.on_foreground(&window("Tools3000.exe", true, false), closed));
+        assert_eq!(game.exe_name(), Some("Tools3000.exe"));
+    }
+
+    #[test]
+    fn a_fullscreen_overlay_is_not_a_game_unless_listed() {
+        let overlay = ForegroundWindow {
+            overlay: true,
+            ..window("Tools3000.exe", true, false)
+        };
+        let mut game = monitor_capture();
+        assert!(!game.on_foreground(&overlay, running));
+        assert!(with_lists(&["Tools3000.exe"], &[]).on_foreground(&overlay, running));
+    }
+
+    #[test]
+    fn the_lists_do_not_change_a_window_capture() {
+        let mut game = CurrentGame::new(None, &window_capture("Minecraft.Windows.exe")).with_lists(
+            GameSettings {
+                always: vec!["cs2.exe".into()],
+                ignored: vec!["Minecraft.Windows.exe".into()],
+            },
+        );
+        assert!(!game.on_foreground(&window("cs2.exe", true, false), running));
+        assert_eq!(game.exe_name(), Some("Minecraft.Windows.exe"));
     }
 
     #[test]

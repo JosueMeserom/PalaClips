@@ -87,7 +87,8 @@ export function restartsReplay(before: EngineConfig, after: EngineConfig): boole
     JSON.stringify(before.capture) !== JSON.stringify(after.capture) ||
     JSON.stringify(before.video) !== JSON.stringify(after.video) ||
     audioSources(before.audio) !== audioSources(after.audio) ||
-    before.replay.storage !== after.replay.storage
+    before.replay.storage !== after.replay.storage ||
+    JSON.stringify(before.games) !== JSON.stringify(after.games)
   );
 }
 

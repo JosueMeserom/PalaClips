@@ -22,6 +22,10 @@
     "capture": {
       "kind": "primary_monitor"
     },
+    "games": {
+      "always": [],
+      "ignored": []
+    },
     "record": {
       "include_replay": false,
       "split": {
@@ -257,6 +261,15 @@
         }
       },
       "restarts": false
+    },
+    {
+      "name": "app_ignored",
+      "after": {
+        "games": {
+          "ignored": ["Tools3000.exe"]
+        }
+      },
+      "restarts": true
     },
     {
       "name": "record_quality",
