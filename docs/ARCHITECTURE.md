@@ -100,7 +100,11 @@ charges :
   "jeu en cours" de `sources::CurrentGame` : processus fixé par l'utilisateur
   (`AudioSettings::game_exe`), sinon l'appli de la fenêtre capturée, sinon la dernière appli
   passée au premier plan en plein écran ou sans bordure (fenêtre qui couvre son écran, sans
-  barre de titre). `ForegroundWatch` (thread dédié, `SetWinEventHook`
+  barre de titre, pas une surcouche). Le classement de l'utilisateur (`EngineConfig::games`)
+  passe devant ces critères : une appli de `always` est le jeu dans n'importe quelle fenêtre et
+  n'est remplacée que par une autre appli de `always`, ou par un jeu reconnu une fois son
+  processus fermé ; une appli de `ignored` ne l'est jamais. La fermeture n'est vue qu'au
+  changement de premier plan suivant. `ForegroundWatch` (thread dédié, `SetWinEventHook`
   `EVENT_SYSTEM_FOREGROUND` + `EVENT_OBJECT_LOCATIONCHANGE` de la fenêtre au premier plan)
   réveille la piste ; elle ne se rouvre que si le jeu change.
 - Piste à zéro numérique alors que la session de l'appli a du signal → `app_track_silent` :
@@ -172,8 +176,10 @@ charges :
   tous ses descendants.
 - Fenêtre au premier plan (`foreground_window`) : `GetForegroundWindow` → PID → nom d'exe,
   rectangle comparé à celui de son écran (thread "per-monitor DPI aware"), style
-  `WS_CAPTION`. Jamais un jeu : PalaClips lui-même et le shell (`explorer.exe`, menu
-  Démarrer, recherche, écran de verrouillage, `ApplicationFrameHost.exe`).
+  `WS_CAPTION` ; surcouche = `WS_EX_TOOLWINDOW`, `WS_EX_NOACTIVATE` ou `WS_EX_TRANSPARENT`.
+  Une fenêtre plein écran qui ne change pas le jeu est notée dans les journaux. Jamais un jeu :
+  PalaClips lui-même et le shell (`explorer.exe`, menu Démarrer, recherche, écran de
+  verrouillage, `ApplicationFrameHost.exe`).
 - Sessions audio de **toutes** les sorties actives (une appli peut jouer ailleurs que sur la
   sortie par défaut) : PID, exe, état, crête `IAudioMeterInformation`.
 

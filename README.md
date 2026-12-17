@@ -135,6 +135,10 @@ the video freezes (PalaClips shows an alert; the NVIDIA "Vulkan/OpenGL present m
 didn't help in our test). Play in a maximized window instead, or install a borderless
 fullscreen mod such as Borderless Fullscreen (Fabric): both capture normally.
 
+**A clip has another app's name, or the Game track records the wrong app.** PalaClips treats
+the app whose window fills the screen as the game, and some tools do that too. In Settings →
+Games, mark the tool as *Ignored*, or your game as *Game*: no unsorted app replaces it while it runs.
+
 **Does it work with anti-cheats?** PalaClips injects nothing into games. It only uses the
 Windows capture APIs (Windows Graphics Capture for the image, WASAPI for the sound). It was
 tested with Fortnite (Easy Anti-Cheat).

@@ -143,6 +143,11 @@ Vulkan/OpenGL" n'a rien changé dans notre essai). Joue plutôt en fenêtre agra
 un mod de plein écran sans bordure comme Borderless Fullscreen (Fabric) : les deux se
 capturent normalement.
 
+**Un clip porte le nom d'une autre appli, ou la piste Jeu enregistre la mauvaise.** PalaClips
+prend pour un jeu l'appli dont la fenêtre couvre tout l'écran, et certains outils font pareil.
+Dans Réglages → Jeux, classe l'outil en *Ignorée*, ou ton jeu en *Jeu* : aucune appli non
+classée ne le remplace tant qu'il tourne.
+
 **Est-ce compatible avec les anti-triches ?** PalaClips n'injecte rien dans les jeux. Il
 utilise seulement les API de capture de Windows (Windows Graphics Capture pour l'image,
 WASAPI pour le son). Il a été testé avec Fortnite (Easy Anti-Cheat).
