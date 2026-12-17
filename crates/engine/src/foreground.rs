@@ -84,9 +84,18 @@ impl CurrentGame {
     pub fn on_foreground(
         &mut self,
         window: &ForegroundWindow,
+        is_running: impl Fn(&str) -> bool,
+    ) -> bool {
+        let replaced = self.recheck(&is_running);
+        self.refused = None;
+        self.consider(window, is_running) || replaced
+    }
+
+    fn consider(
+        &mut self,
+        window: &ForegroundWindow,
         is_running: impl FnOnce(&str) -> bool,
     ) -> bool {
-        self.refused = None;
         let unchanged = self
             .last
             .as_ref()
@@ -109,7 +118,7 @@ impl CurrentGame {
     pub fn recheck(&mut self, is_running: impl FnOnce(&str) -> bool) -> bool {
         self.refused
             .take()
-            .is_some_and(|window| self.on_foreground(&window, is_running))
+            .is_some_and(|window| self.consider(&window, is_running))
     }
 
     fn recognizes(&self, window: &ForegroundWindow) -> bool {
@@ -475,6 +484,22 @@ mod tests {
         game.on_foreground(&window("explorer.exe", true, false), running);
         assert!(!game.recheck(|_| false));
         assert_eq!(game.exe_name(), Some(DELTA_FORCE));
+    }
+
+    #[test]
+    fn the_clip_name_follows_the_game_track_when_another_window_comes_first() {
+        for front in ["palaclips.exe", "Discord.exe", "explorer.exe"] {
+            let mut track = with_lists(&[DELTA_FORCE], &[]);
+            track.on_foreground(&window(DELTA_FORCE, true, false), running);
+            track.on_foreground(&window("cs2.exe", true, false), running);
+            let mut clip_name = track.clone();
+            assert!(track.recheck(|_| false));
+            let front = window(front, false, true);
+            assert!(!track.on_foreground(&front, |_| false));
+            assert!(clip_name.on_foreground(&front, |_| false));
+            assert_eq!(clip_name.exe_name(), Some("cs2.exe"));
+            assert_eq!(clip_name.exe_name(), track.exe_name());
+        }
     }
 
     #[test]

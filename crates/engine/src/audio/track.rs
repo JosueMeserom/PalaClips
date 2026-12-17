@@ -633,7 +633,7 @@ impl Worker {
         for window in foreground.windows.try_iter() {
             let from = game.exe_name().map(str::to_owned);
             if game.on_foreground(&window, sources::is_running) {
-                tracing::info!(track = %self.title, ?from, to = %window.exe_name, "la piste Jeu suit le nouveau jeu");
+                tracing::info!(track = %self.title, ?from, to = ?game.exe_name(), "la piste Jeu suit le nouveau jeu");
                 changed = true;
             }
         }

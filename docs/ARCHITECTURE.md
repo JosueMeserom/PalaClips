@@ -105,8 +105,9 @@ charges :
   passe devant ces critères : une appli de `always` est le jeu dans n'importe quelle fenêtre et
   n'est remplacée que par une autre appli de `always`, ou par un jeu reconnu une fois son
   processus fermé ; une appli de `ignored` ne l'est jamais. Une appli refusée parce que
-  ce processus tournait encore est réexaminée au nommage d'un clip et au rattachement de la
-  piste, tant qu'elle reste au premier plan. Une appli UWP (Microsoft Store) n'est pas reconnue
+  le jeu classé tournait encore est réexaminée au nommage d'un clip, au rattachement de la
+  piste et quand une autre fenêtre passe devant, puis oubliée dans ce dernier cas si le jeu
+  classé tourne toujours. Une appli UWP (Microsoft Store) n'est pas reconnue
   par ce classement quand sa fenêtre appartient à `ApplicationFrameHost.exe`.
   `ForegroundWatch` (thread dédié, `SetWinEventHook` `EVENT_SYSTEM_FOREGROUND` +
   `EVENT_OBJECT_LOCATIONCHANGE` de la fenêtre au premier plan) réveille la piste ; elle ne se
