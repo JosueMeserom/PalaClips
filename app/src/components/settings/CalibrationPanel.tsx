@@ -213,7 +213,7 @@ export function CalibrationPanel({
             </tbody>
           </table>
           {config.armed && (
-            <p className="mt-3 text-[13px] text-ink">{t("settings.restartWarning")}</p>
+            <p className="mt-3 text-[13px] text-ink">{t(config.recording ? "settings.restartAfterRecording" : "settings.restartWarning")}</p>
           )}
           <span className="mt-3 flex gap-2">
             <button
