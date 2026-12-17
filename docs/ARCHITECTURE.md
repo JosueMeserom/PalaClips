@@ -107,8 +107,9 @@ charges :
   processus fermé ; une appli de `ignored` ne l'est jamais. Une appli refusée parce que
   le jeu classé tournait encore est réexaminée chaque seconde et au nommage d'un clip pour le
   nom, au rattachement de la piste pour le son, et des deux côtés quand une autre fenêtre passe
-  devant ; dans ce dernier cas, elle est oubliée si le jeu classé tourne toujours. Une appli UWP (Microsoft Store) n'est pas reconnue
-  par ce classement quand sa fenêtre appartient à `ApplicationFrameHost.exe`.
+  devant ; dans ce dernier cas, elle est oubliée si le jeu classé tourne toujours. Une
+  appli UWP (Microsoft Store) n'est pas reconnue par ce classement quand sa fenêtre appartient à
+  `ApplicationFrameHost.exe`.
   `ForegroundWatch` (thread dédié, `SetWinEventHook` `EVENT_SYSTEM_FOREGROUND` +
   `EVENT_OBJECT_LOCATIONCHANGE` de la fenêtre au premier plan) réveille la piste ; elle ne se
   rouvre que si le jeu change.
