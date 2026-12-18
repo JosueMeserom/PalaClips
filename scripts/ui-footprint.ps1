@@ -68,6 +68,8 @@ function Get-Median([double[]]$Values) {
     $sorted[[int][math]::Floor($sorted.Count / 2)]
 }
 
+function Get-RunningApp { Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -in @('palaclips-app', 'PalaClips') } }
+
 function Assert-QuietMachine {
     $battery = Get-CimInstance -Namespace root\wmi -ClassName BatteryStatus -ErrorAction SilentlyContinue
     if ($battery -and -not ($battery | Where-Object PowerOnline)) { throw "le PC est sur batterie : branche-le, la puissance réduite fausse les mesures" }
@@ -142,17 +144,19 @@ function Measure-State([string]$Label) {
     $ids = @(Get-Tree $script:app.Id)
     $start = Get-CpuSeconds $ids
     $clock = [Diagnostics.Stopwatch]::StartNew()
-    $private = @(); $commit = @(); $gpu = @(); $decode = @(); $video = @()
+    $private = @(); $commit = @(); $gpu = @(); $decode = @(); $encode = @(); $video = @()
     $idFilter = ($ids | ForEach-Object { "IDProcess=$_" }) -join " OR "
     $pidFilter = ($ids | ForEach-Object { "Name LIKE 'pid[_]$($_)[_]%'" }) -join " OR "
     do {
         Wait-Quietly 2
         $rows = Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter $idFilter
+        if ($rows.IDProcess -notcontains $script:app.Id) { throw "$Label : l'app s'est arrêtée pendant la mesure" }
         $private += ($rows | Measure-Object WorkingSetPrivate -Sum).Sum / 1e6
         $commit += ($rows | Measure-Object PrivateBytes -Sum).Sum / 1e6
         $engines = @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -Filter $pidFilter)
         $gpu += [double]($engines | Where-Object Name -like "*engtype_3D" | Measure-Object UtilizationPercentage -Sum).Sum
         $decode += [double]($engines | Where-Object Name -like "*engtype_VideoDecode" | Measure-Object UtilizationPercentage -Sum).Sum
+        $encode += [double]($engines | Where-Object Name -like "*engtype_VideoEncode" | Measure-Object UtilizationPercentage -Sum).Sum
         $memory = @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory -Filter $pidFilter)
         $video += (($memory | Measure-Object DedicatedUsage -Sum).Sum + ($memory | Measure-Object SharedUsage -Sum).Sum) / 1e6
     } while ($clock.Elapsed.TotalSeconds -lt $Seconds)
@@ -167,22 +171,31 @@ function Measure-State([string]$Label) {
         CommitMb = Get-Median $commit
         CpuPercent = 100 * $cpu / $elapsed / $cores
         Gpu3d = ($gpu | Measure-Object -Average).Average
-        GpuDecode = ($decode | Measure-Object -Average).Average
+        VideoDecode = ($decode | Measure-Object -Average).Average
+        VideoEncode = ($encode | Measure-Object -Average).Average
         GpuMb = Get-Median $video
     }
     $script:rows += $row
-    Write-Journal ("{0,-58} {1,2} processus, {2,7:N1} Mo privés ({3:N0} engagés), CPU {4:N2} %, GPU 3D {5:N1} %, décodage {6:N1} %, mémoire GPU {7:N0} Mo" -f $Label, $row.Processes, $row.PrivateMb, $row.CommitMb, $row.CpuPercent, $row.Gpu3d, $row.GpuDecode, $row.GpuMb)
+    Write-Journal ("{0,-58} {1,2} processus, {2,7:N1} Mo privés ({3:N0} engagés), CPU {4:N2} %, GPU 3D {5:N1} %, VideoDecode {6:N1} %, VideoEncode {7:N1} %, mémoire GPU {8:N0} Mo" -f $Label, $row.Processes, $row.PrivateMb, $row.CommitMb, $row.CpuPercent, $row.Gpu3d, $row.VideoDecode, $row.VideoEncode, $row.GpuMb)
 }
 
-function Measure-Focus([string]$Label, [string]$Prepare) {
+function Assert-Playing([string]$Label) {
+    $video = Page "(() => { const video = document.querySelector('video'); return { paused: video.paused, ended: video.ended, error: video.error?.message ?? null, time: video.currentTime }; })()"
+    if ($video.paused -or $video.ended -or $video.error -or $video.time -lt 0.9 * ($Settle + $Seconds)) {
+        throw "$Label : la lecture ne tournait pas pendant toute la mesure ($($video | ConvertTo-Json -Compress))"
+    }
+}
+
+function Measure-Focus([string]$Label, [switch]$Playing) {
     foreach ($focused in $true, $false) {
         $name = "$Label, $(if ($focused) { 'avec' } else { 'sans' }) focus"
         Set-Foreground $(if ($focused) { $script:window } else { $script:parking.Handle })
-        if ($Prepare) { Page $Prepare | Out-Null }
+        if ($Playing) { Page $play | Out-Null }
         Wait-Quietly $Settle
         Assert-Focus $focused $name
         Measure-State $name
         Assert-Focus $focused $name
+        if ($Playing) { Assert-Playing $name }
     }
 }
 
@@ -214,6 +227,7 @@ $back = "(async () => { [...document.querySelectorAll('button')].find((button) =
 function Measure-App([bool]$Armed) {
     $mode = if ($Armed) { "armé" } else { "désarmé" }
     $settings = @{ onboarded = $true; language = "fr"; engine = @{ replay = @{ arm_on_startup = $Armed; duration_secs = 30 } } } | ConvertTo-Json -Depth 5 -Compress
+    $script:started = $true
     $script:app = & (Join-Path $PSScriptRoot "app-isolated.ps1") -Settings $settings -Clips $Clips -Link $short, $long -MainScreen `
         -Fixture @{ Seconds = 2; Size = "640x360"; VideoBitrate = "1M" } | Select-Object -Last 1
     $expected = $Clips + 2
@@ -229,19 +243,20 @@ function Measure-App([bool]$Armed) {
         } until ($state.capture -and $state.buffered_secs -ge 29)
         Write-Journal ("replay armé : {0}x{1} à {2} i/s, tampon {3:N1} Mo, {4} pistes" -f $state.capture.width, $state.capture.height, $state.capture.fps, ($state.buffer_bytes / 1e6), @($state.tracks).Count)
     }
-    Measure-Focus "Replay $mode, État" $null
+    Measure-Focus "Replay $mode, État"
     Page (& $goTo "Galerie") | Out-Null
-    Measure-Focus "Replay $mode, Galerie ($expected clips)" $null
+    Measure-Focus "Replay $mode, Galerie ($expected clips)"
     Open-Clip (Split-Path $short -Leaf) 3
-    Measure-Focus "Replay $mode, lecture 1440p60" $play
+    Measure-Focus "Replay $mode, lecture 1440p60" -Playing
     Page $stop | Out-Null
     Page $back | Out-Null
     Open-Clip (Split-Path $long -Leaf) 6
-    Measure-Focus "Replay $mode, lecture 1 h, 6 pistes" $play
+    Measure-Focus "Replay $mode, lecture 1 h, 6 pistes" -Playing
     Page $stop | Out-Null
     [Footprint.Win]::PostMessage($script:window, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
     $deadline = (Get-Date).AddSeconds(20)
     while (@(Get-Tree $script:app.Id).Count -gt 1 -and (Get-Date) -lt $deadline) { Wait-Quietly 0.5 }
+    if (@(Get-Tree $script:app.Id).Count -gt 1) { throw "WebView2 tourne encore 20 s après la fermeture de la fenêtre" }
     Wait-Quietly $Settle
     Measure-State "Replay $mode, fenêtre fermée"
 }
@@ -257,7 +272,11 @@ $parking = $null
 $sound = $null
 $rows = @()
 $failure = $null
+$prepared = $false
+$started = $false
 try {
+    $running = Get-RunningApp
+    if ($running) { throw "PalaClips tourne déjà ($(($running | ForEach-Object Path) -join ', ')) : ferme-le d'abord" }
     $exe = Join-Path $root "target\release\palaclips-app.exe"
     if (-not (Test-Path $exe)) { throw "compile d'abord : npx tauri build --no-bundle (dans app)" }
     $cpuName = (Get-CimInstance Win32_Processor).Name.Trim()
@@ -268,10 +287,13 @@ try {
     if ((Get-PSDrive (Split-Path -Qualifier $root).TrimEnd(':')).Free -lt 12GB) { throw "moins de 12 Go libres" }
     [Footprint.Win]::SetThreadExecutionState([uint32]"0x80000003") | Out-Null
 
-    New-Item -ItemType Directory -Force $sources | Out-Null
-    $short = Join-Path $sources "Fortnite_2026-01-01_00-00-00_replay.mp4"
+    $prepared = $true
+    $shortSeconds = [math]::Max(90, $Seconds + $Settle + 30)
+    $shortDir = Join-Path $sources "$($shortSeconds)s"
+    New-Item -ItemType Directory -Force $shortDir | Out-Null
+    $short = Join-Path $shortDir "Fortnite_2026-01-01_00-00-00_replay.mp4"
     $long = Join-Path $sources "Valorant_2026-01-01_01-00-00.mp4"
-    New-Recording $short "testsrc2=size=2560x1440:rate=60" ([math]::Max(90, $Seconds + $Settle + 30)) "40M" @("Mix complet", "Micro", "Discord")
+    New-Recording $short "testsrc2=size=2560x1440:rate=60" $shortSeconds "40M" @("Mix complet", "Micro", "Discord")
     New-Recording $long "testsrc2=size=1280x720:rate=30" 3600 "9M" @("Mix complet", "Micro", "Fortnite", "Discord", "Spotify", "Chrome")
     $tone = Join-Path $sources "tone.wav"
     & $ffmpeg -hide_banner -loglevel error -y -f lavfi -i "sine=frequency=220:duration=10:sample_rate=48000" -af "volume=0.08,tremolo=f=2:d=0.9" $tone
@@ -299,14 +321,17 @@ finally {
     if ($parking) { $parking.Close() }
     [Footprint.Win]::SetThreadExecutionState([uint32]"0x80000000") | Out-Null
     Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, Env:PALACLIPS_CONFIG_DIR, Env:PALACLIPS_TEST_WINDOW -ErrorAction SilentlyContinue
-    Remove-Item $config, (Join-Path $root "target\gallery-fixture-sources") -Recurse -Force -ErrorAction SilentlyContinue
-    if (-not $KeepSources) { Remove-Item $sources -Recurse -Force -ErrorAction SilentlyContinue }
+    $temporary = @()
+    if ($started -and -not (Get-RunningApp)) { $temporary += $config, (Join-Path $root "target\gallery-fixture-sources") }
+    if ($prepared -and -not $KeepSources) { $temporary += $sources }
+    foreach ($folder in $temporary) { Remove-Item $folder -Recurse -Force -ErrorAction SilentlyContinue }
+    $left = @(@($config, $sources) | Where-Object { Test-Path $_ })
     if ($rows) {
-        @("| Situation | Processus | Mémoire privée (Mo) | Mémoire engagée (Mo) | CPU (% machine) | GPU 3D (%) | Décodage (%) | Mémoire GPU (Mo) |", "|---|---|---|---|---|---|---|---|") +
-            ($rows | ForEach-Object { "| {0} | {1} | {2:N1} | {3:N0} | {4:N2} | {5:N1} | {6:N1} | {7:N0} |" -f $_.Label, $_.Processes, $_.PrivateMb, $_.CommitMb, $_.CpuPercent, $_.Gpu3d, $_.GpuDecode, $_.GpuMb }) |
+        @("| Situation | Processus | Mémoire privée (Mo) | Mémoire engagée (Mo) | CPU (% machine) | GPU 3D (%) | VideoDecode (%) | VideoEncode (%) | Mémoire GPU (Mo) |", "|---|---|---|---|---|---|---|---|---|") +
+            ($rows | ForEach-Object { "| {0} | {1} | {2:N1} | {3:N0} | {4:N2} | {5:N1} | {6:N1} | {7:N1} | {8:N0} |" -f $_.Label, $_.Processes, $_.PrivateMb, $_.CommitMb, $_.CpuPercent, $_.Gpu3d, $_.VideoDecode, $_.VideoEncode, $_.GpuMb }) |
             Set-Content $table -Encoding utf8
     }
-    Write-Journal "$(Get-Date -Format s) $(if ($failure) { "ÉCHEC : $failure" } else { 'OK' }) ; app fermée, $(if ($KeepSources) { "vidéos gardées dans $sources" } else { 'fichiers de test supprimés' })"
+    Write-Journal "$(Get-Date -Format s) $(if ($failure) { "ÉCHEC : $failure" } else { 'OK' }) ; $(if ($left) { "encore sur le disque : $($left -join ', ')" } else { 'aucun fichier de test restant' })"
     Write-Host "journal : $journal"
 }
 if ($failure) { exit 1 }
