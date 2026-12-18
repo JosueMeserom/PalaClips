@@ -187,6 +187,7 @@ fn archive_error(error: zip::result::ZipError) -> EngineError {
     EngineError::Io(std::io::Error::other(error))
 }
 
+#[expect(clippy::too_many_lines)]
 pub fn system_report(extra: &[(&str, String)], anonymizer: &Anonymizer) -> String {
     let mut report = String::new();
     let _ = writeln!(report, "PalaClips {}", crate::VERSION);

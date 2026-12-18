@@ -1,4 +1,4 @@
-import type { View } from "../components/Rail.tsx";
+export type View = "status" | "gallery" | "compress" | "capture" | "audio" | "settings";
 
 export interface ClipRequest {
   path: string;

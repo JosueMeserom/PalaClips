@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { errorText, t, useT } from "../../lib/i18n.ts";
 import { type Calibration, type EngineConfig, calibrateAudio } from "../../lib/ipc.ts";
 import { trackTitle } from "../../lib/tracks.ts";
-import { SettingRow } from "./Settings.tsx";
+import { SettingRow } from "./controls.tsx";
 import type { ConfigDraft } from "./configDraft.tsx";
 
 const PRIMARY =

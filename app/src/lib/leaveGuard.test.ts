@@ -43,6 +43,25 @@ describe("leave guard", () => {
     expect(guard.pending()).toBe(false);
   });
 
+  test("a_second_choice_during_the_apply_is_ignored", async () => {
+    const guard = createLeaveGuard();
+    let finish = (_applied: boolean) => {};
+    const apply = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)));
+    const pending = { ...change(), apply };
+    guard.set("capture", pending);
+    const action = vi.fn();
+    guard.leave(action);
+    const first = guard.choose("apply");
+    await guard.choose("apply");
+    await guard.choose("discard");
+    expect(apply).toHaveBeenCalledOnce();
+    expect(pending.discard).not.toHaveBeenCalled();
+    expect(action).not.toHaveBeenCalled();
+    finish(true);
+    await first;
+    expect(action).toHaveBeenCalledOnce();
+  });
+
   test("a_failed_apply_stays_on_the_page", async () => {
     const guard = createLeaveGuard();
     guard.set("capture", change(false));

@@ -4,7 +4,7 @@ import { type GameRole, type KnownApp, knownApps, roleOf, withRole } from "../..
 import { errorText, localeCompare, useT } from "../../lib/i18n.ts";
 import { type AppSession, type TargetInfo, listAppSessions, listCaptureTargets, pickAppExe } from "../../lib/ipc.ts";
 import { AppGlyph } from "./AppGlyph.tsx";
-import { Segmented } from "./Settings.tsx";
+import { Segmented } from "./controls.tsx";
 import { ConfigFooter, LoadError, useConfigDraft } from "./configDraft.tsx";
 
 const BUTTON = "pressable h-9 rounded-md border border-line-strong px-3 font-medium text-ink hover:bg-surface-hover";

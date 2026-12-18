@@ -9,7 +9,7 @@ export function openingMix(count: number, stored: ClipMix | null): ClipMix {
     : { tracks: Array.from({ length: count }, () => FULL_MIX), full_mix_chosen: false };
 }
 
-export function mutesFullMix(kinds: TrackKind[], state: ClipMix, setting: boolean): boolean {
+function mutesFullMix(kinds: TrackKind[], state: ClipMix, setting: boolean): boolean {
   return (
     setting &&
     !state.full_mix_chosen &&

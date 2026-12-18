@@ -12,7 +12,7 @@ import {
 import { iconUrl } from "../../lib/appIcons.ts";
 import { exeStem } from "../../lib/games.ts";
 import { errorText, t, useT } from "../../lib/i18n.ts";
-import { SettingRow, Switch } from "./Settings.tsx";
+import { SettingRow, Switch } from "./controls.tsx";
 import { ConfigFooter, LoadError, useConfigDraft } from "./configDraft.tsx";
 
 const LIVE_WINDOWS = 6;

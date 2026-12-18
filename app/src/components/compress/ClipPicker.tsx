@@ -6,7 +6,7 @@ import { autoNamed, clipTitle, dayLabel, timeOfDay } from "../../lib/gallery.ts"
 import { errorText, useT } from "../../lib/i18n.ts";
 import { type Clip, clipGames, listClips } from "../../lib/ipc.ts";
 import { useLibraryChanges } from "../../lib/library.ts";
-import { Select } from "../settings/Settings.tsx";
+import { Select } from "../settings/controls.tsx";
 
 const SEARCH_DELAY_MS = 150;
 const COLUMNS_FALLBACK = 4;

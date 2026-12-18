@@ -3,15 +3,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { ConfigPatch } from "./config.ts";
 import type { Language, LanguageSetting, Localized } from "./i18n.ts";
 
-export const ENGINE_EVENT = "engine-event";
-
-export function engineVersion(): Promise<string> {
-  return invoke<string>("engine_version");
-}
-
-export function defaultConfig(): Promise<EngineConfig> {
-  return invoke<EngineConfig>("default_config");
-}
+const ENGINE_EVENT = "engine-event";
 
 export function getConfig(): Promise<EngineConfig> {
   return invoke<EngineConfig>("get_config");
@@ -21,13 +13,13 @@ export function setConfig(patch: ConfigPatch): Promise<EngineConfig> {
   return invoke<EngineConfig>("set_config", { patch });
 }
 
-export const CONFIG_EVENT = "config-changed";
+const CONFIG_EVENT = "config-changed";
 
 export function onConfigChanged(handler: (config: EngineConfig) => void): Promise<UnlistenFn> {
   return listen<EngineConfig>(CONFIG_EVENT, (message) => handler(message.payload));
 }
 
-export const HOTKEYS_EVENT = "hotkeys-changed";
+const HOTKEYS_EVENT = "hotkeys-changed";
 
 export function onHotkeysChanged(handler: () => void): Promise<UnlistenFn> {
   return listen(HOTKEYS_EVENT, handler);
@@ -266,7 +258,7 @@ export function onEngineEvent(handler: (event: EngineEvent) => void): Promise<Un
   return listen<EngineEvent>(ENGINE_EVENT, (message) => handler(message.payload));
 }
 
-export const LIBRARY_EVENT = "library-changed";
+const LIBRARY_EVENT = "library-changed";
 
 export interface LibraryChange {
   removed: string[];
@@ -453,7 +445,7 @@ export interface CompressPlanInput {
   end_secs: number | null;
 }
 
-export type CompressJobState =
+type CompressJobState =
   | { state: "queued" }
   | { state: "running"; attempt: number; fraction: number }
   | { state: "done"; path: string; bytes: number; attempts: number }
@@ -566,7 +558,7 @@ export function listAudioDevices(input: boolean): Promise<AudioDevice[]> {
   return invoke<AudioDevice[]>("list_audio_devices", { input });
 }
 
-export interface Measurement {
+interface Measurement {
   pairs: number;
   late_ms: number;
   spread_ms: number;
@@ -701,7 +693,7 @@ export interface EngineConfig {
 }
 
 export type EngineState = "idle" | "replay_armed" | "recording";
-export type Severity = "info" | "warning" | "error";
+type Severity = "info" | "warning" | "error";
 
 export interface ClipSummary {
   path: string;
@@ -732,7 +724,7 @@ export interface SourceMode {
   refresh_hz: number | null;
 }
 
-export interface CaptureInfo {
+interface CaptureInfo {
   source: Localized;
   width: number;
   height: number;
@@ -742,7 +734,7 @@ export interface CaptureInfo {
 
 export type TrackKind = "mix" | "microphone" | "application" | "game";
 
-export interface TrackDescriptor {
+interface TrackDescriptor {
   title: string;
   kind: TrackKind;
 }
@@ -766,7 +758,7 @@ export interface AppStatus {
   alerts: ActiveAlert[];
 }
 
-export interface CapturePerformance {
+interface CapturePerformance {
   encoder: string;
   width: number;
   height: number;

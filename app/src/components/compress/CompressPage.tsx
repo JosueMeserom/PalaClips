@@ -34,7 +34,7 @@ import {
   compressReveal,
   onCompressChanged,
 } from "../../lib/ipc.ts";
-import { NumberField, Segmented, Select, SettingRow, Switch } from "../settings/Settings.tsx";
+import { NumberField, Segmented, Select, SettingRow, Switch } from "../settings/controls.tsx";
 import { ClipPicker } from "./ClipPicker.tsx";
 import { useLibraryChanges } from "../../lib/library.ts";
 

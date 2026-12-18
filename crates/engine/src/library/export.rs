@@ -182,6 +182,7 @@ struct Export<'a> {
 }
 
 impl<'a> Export<'a> {
+    #[expect(clippy::too_many_lines)]
     fn open(request: &'a ExportRequest, encoders: &[EncoderInfo], partial: &Path) -> Result<Self> {
         if request.end_secs - request.start_secs.max(0.0) < MIN_EXPORT_SECS {
             return Err(EngineError::ExportTooShort);

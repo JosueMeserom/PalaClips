@@ -55,6 +55,7 @@ pub struct CompressArgs {
     pub plan_only: bool,
 }
 
+#[expect(clippy::too_many_lines)]
 pub fn run(args: &CompressArgs) -> Result<()> {
     let source = probe_source(&args.input)?;
     let end = args

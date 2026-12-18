@@ -23,7 +23,7 @@ import {
 } from "../../lib/ipc.ts";
 import { saveConfig, useLiveConfig } from "../../lib/useConfig.ts";
 import { applyTheme } from "../../lib/theme.ts";
-import { Segmented, SettingRow, Switch } from "./Settings.tsx";
+import { Segmented, SettingRow, Switch } from "./controls.tsx";
 
 const THEMES: Theme[] = ["system", "dark", "light"];
 const LANGUAGES: LanguageSetting[] = ["system", "fr", "en"];

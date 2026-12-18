@@ -402,6 +402,7 @@ fn foreground_pid() -> u32 {
     pid
 }
 
+#[expect(clippy::too_many_lines)]
 pub fn gpu_load(seconds: u64, draw_ms: f64, window: bool) -> Result<()> {
     let device = create_device()?;
     // SAFETY: GetImmediateContext has no preconditions on a valid device.

@@ -6,9 +6,9 @@ export interface PendingChange {
   discard: () => void;
 }
 
-export type LeaveChoice = "apply" | "discard" | "stay";
+type LeaveChoice = "apply" | "discard" | "stay";
 
-export interface LeaveRequest {
+interface LeaveRequest {
   changes: PendingChange[];
   action: () => void;
 }

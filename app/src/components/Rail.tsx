@@ -1,8 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import { AudioLines, Clapperboard, Gauge, Monitor, Shrink, SlidersHorizontal } from "lucide-react";
+import type { View } from "../lib/destination.ts";
 import { useT } from "../lib/i18n.ts";
-
-export type View = "status" | "gallery" | "compress" | "capture" | "audio" | "settings";
 
 const ITEMS: { view: View; icon: LucideIcon }[] = [
   { view: "status", icon: Gauge },
