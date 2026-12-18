@@ -429,6 +429,7 @@ enum Command {
     },
 }
 
+#[expect(clippy::too_many_lines)]
 fn main() -> Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
@@ -1099,6 +1100,7 @@ impl VideoArgs {
 }
 
 #[cfg(windows)]
+#[expect(clippy::too_many_lines)]
 fn run_capture(
     args: &CaptureArgs,
     audio: Vec<(palaclips_engine::audio::AudioSource, i32)>,

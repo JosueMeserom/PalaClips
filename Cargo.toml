@@ -43,6 +43,7 @@ missing_debug_implementations = "warn"
 undocumented_unsafe_blocks = "deny"
 dbg_macro = "deny"
 todo = "warn"
+too_many_lines = "warn"
 unwrap_used = "warn"
 
 [profile.release]

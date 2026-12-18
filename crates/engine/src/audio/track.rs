@@ -286,6 +286,7 @@ enum Wake {
 }
 
 impl Worker {
+    #[expect(clippy::too_many_lines)]
     fn run(mut self) -> Result<AudioTrackStats> {
         initialize_mta()
             .ok()

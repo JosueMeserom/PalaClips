@@ -264,6 +264,7 @@ fn percentiles(mut values: Vec<f32>) -> String {
     )
 }
 
+#[expect(clippy::too_many_lines)]
 pub fn probe_hdr(target: &CaptureTarget) -> Result<()> {
     use palaclips_engine::capture::{display_color, display_color_info};
     use windows_capture::monitor::Monitor;

@@ -72,6 +72,7 @@ pub struct VideoCapture {
 }
 
 impl VideoCapture {
+    #[expect(clippy::too_many_lines)]
     pub fn start(target: &CaptureTarget, settings: &VideoSettings, encoder: &str) -> Result<Self> {
         settings.validate()?;
         keep_mta_alive();
@@ -566,6 +567,7 @@ fn source_mode(shared: &Shared, screen: Option<&str>) -> Option<SourceMode> {
     })
 }
 
+#[expect(clippy::too_many_arguments, clippy::too_many_lines)]
 fn run_encoder(
     shared: Arc<Shared>,
     device: SendCom<ID3D11Device>,

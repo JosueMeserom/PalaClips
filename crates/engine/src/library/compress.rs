@@ -353,6 +353,7 @@ pub fn probe_source(path: &Path) -> Result<SourceInfo> {
     })
 }
 
+#[expect(clippy::too_many_lines)]
 pub fn compress(
     request: &CompressRequest,
     encoders: &[EncoderInfo],
@@ -666,6 +667,7 @@ struct Encode {
 }
 
 impl Encode {
+    #[expect(clippy::too_many_arguments, clippy::too_many_lines)]
     fn open(
         request: &CompressRequest,
         source: &SourceInfo,

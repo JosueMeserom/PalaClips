@@ -85,6 +85,7 @@ pub struct AppStatus {
 }
 
 impl AppStatus {
+    #[expect(clippy::too_many_lines)]
     fn apply(&mut self, event: &EngineEvent) {
         match event {
             EngineEvent::StateChanged { state } => {
@@ -528,6 +529,7 @@ impl EngineSlot {
             })
     }
 
+    #[expect(clippy::too_many_lines)]
     fn react(&self, app: &tauri::AppHandle, event: &EngineEvent) {
         match event {
             EngineEvent::StateChanged { state } => {
@@ -701,6 +703,7 @@ fn init_logging() {
     }));
 }
 
+#[expect(clippy::too_many_lines)]
 pub fn run() {
     init_logging();
     tracing::info!(

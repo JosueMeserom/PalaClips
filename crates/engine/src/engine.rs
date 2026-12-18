@@ -460,6 +460,7 @@ struct Recording {
 }
 
 impl Core {
+    #[expect(clippy::too_many_lines)]
     fn run(mut self, commands: &Receiver<Command>) {
         loop {
             let command = match self.pipeline.as_mut() {
@@ -1006,6 +1007,7 @@ struct PendingRecord {
 }
 
 impl Pipeline {
+    #[expect(clippy::too_many_lines)]
     fn start(config: &EngineConfig, events: &Sender<EngineEvent>) -> Result<Self> {
         let encoders = video_encoders()?;
         let encoder = pick_encoder(&encoders, config.video.codec, config.video.encoder)?;
@@ -1409,6 +1411,7 @@ impl Pipeline {
         }
     }
 
+    #[expect(clippy::too_many_lines)]
     fn pump(
         &mut self,
         commands: &Receiver<Command>,
