@@ -76,7 +76,7 @@ fonctionne avec les anti-triches comme Easy Anti-Cheat.
 - **Respect de la vie privée** : aucun compte, aucune télémétrie, aucune injection dans les
   jeux.
 - **Mises à jour automatiques**, vérifiées par une signature avant l'installation.
-- Interface en français et en anglais.
+- Interface en français, en anglais et en espagnol.
 
 ## Captures d'écran
 
