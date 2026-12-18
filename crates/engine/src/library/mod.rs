@@ -144,7 +144,7 @@ pub fn recent_clips(root: &Path, limit: usize) -> Vec<ClipSummary> {
             clips.push((modified, path, metadata.len()));
         }
     }
-    clips.sort_by(|a, b| b.0.cmp(&a.0));
+    clips.sort_by_key(|clip| std::cmp::Reverse(clip.0));
     clips
         .into_iter()
         .take(limit)
