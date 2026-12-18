@@ -21,13 +21,14 @@ import {
 } from "../../lib/ipc.ts";
 import { trackTitle } from "../../lib/tracks.ts";
 import type { Engine } from "../../lib/useEngine.ts";
-import { Mark, type View } from "../Rail.tsx";
+import type { View } from "../../lib/destination.ts";
+import { Mark } from "../Rail.tsx";
 import { ClipCard } from "../RecentClips.tsx";
 import { CaptureSection } from "../settings/CaptureSection.tsx";
 import { DiagnosticRow } from "../settings/GeneralSection.tsx";
 import { HotkeysSection, Keys } from "../settings/HotkeysSection.tsx";
 import { cpuVideo, durationLabel } from "../settings/ReplaySection.tsx";
-import { Select } from "../settings/Settings.tsx";
+import { Select } from "../settings/controls.tsx";
 import { LoadError, useConfigDraft } from "../settings/configDraft.tsx";
 
 type Question = "screen" | "mic" | "voice" | "mix" | "duration" | "storage" | "folder" | "hotkey";

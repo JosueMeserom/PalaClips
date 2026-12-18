@@ -15,7 +15,7 @@ import {
   revealClip,
   startExport,
 } from "../../lib/ipc.ts";
-import { Segmented } from "../settings/Settings.tsx";
+import { Segmented } from "../settings/controls.tsx";
 import type { Range } from "./Timeline.tsx";
 
 type Phase = { kind: "idle" } | { kind: "running"; id: number; progress: number } | { kind: "done"; path: string };

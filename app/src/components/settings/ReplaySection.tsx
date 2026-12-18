@@ -19,7 +19,7 @@ import {
 import { recordVideo, recordVideoOf, recordingConfig } from "../../lib/config.ts";
 import { type QualityTab, QUALITY_TABS, changedTabs, nextTab, rememberTab, rememberedTab } from "../../lib/qualityTabs.ts";
 import { useEstimate } from "../../lib/useEstimate.ts";
-import { NumberField, Segmented, Select, SettingRow, Switch } from "./Settings.tsx";
+import { NumberField, Segmented, Select, SettingRow, Switch } from "./controls.tsx";
 import { ConfigFooter, LoadError, useConfigDraft } from "./configDraft.tsx";
 
 const RAM_SHARE_LIMIT = 0.4;

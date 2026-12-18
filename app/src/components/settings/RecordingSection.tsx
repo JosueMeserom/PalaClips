@@ -2,7 +2,7 @@ import { useRef } from "react";
 import { recordVideo } from "../../lib/config.ts";
 import { useT } from "../../lib/i18n.ts";
 import type { RecordSplit } from "../../lib/ipc.ts";
-import { NumberField, Segmented, SettingRow, Switch } from "./Settings.tsx";
+import { NumberField, Segmented, SettingRow, Switch } from "./controls.tsx";
 import { ConfigFooter, LoadError, useConfigDraft } from "./configDraft.tsx";
 
 type SplitKind = RecordSplit["kind"];

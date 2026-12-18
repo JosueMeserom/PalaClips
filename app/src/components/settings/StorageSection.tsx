@@ -10,7 +10,7 @@ import {
   storageStatus,
 } from "../../lib/ipc.ts";
 import { configReady, saveConfig, useLiveConfig } from "../../lib/useConfig.ts";
-import { NumberField, SettingRow, Switch } from "./Settings.tsx";
+import { NumberField, SettingRow, Switch } from "./controls.tsx";
 
 const BUTTON =
   "pressable h-9 rounded-md border border-line-strong px-3.5 font-medium text-ink hover:bg-surface-hover";

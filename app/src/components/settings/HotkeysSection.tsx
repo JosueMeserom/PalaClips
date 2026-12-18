@@ -9,7 +9,7 @@ import {
   setHotkeys,
   suspendHotkeys,
 } from "../../lib/ipc.ts";
-import { SettingRow } from "./Settings.tsx";
+import { SettingRow } from "./controls.tsx";
 
 const ACTIONS: HotkeyAction[] = ["save_replay", "toggle_replay", "toggle_recording"];
 
