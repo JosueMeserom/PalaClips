@@ -153,6 +153,7 @@ sans lui, encodage par le processeur (ENC-06, v1.1).
 | | PERF-01 et PERF-02 : RAM = mémoire privée réellement occupée (*private working set*, ce qu'affiche le Gestionnaire des tâches), mesurée hors pression mémoire ; la mémoire engagée (*commit*) est relevée pour information. |
 | PERF-03 | Capture 1440p60 NVENC + 4 pistes : **< 2 % CPU** sur i5 13e gen, perte de fps en jeu ≤ 2 %. |
 | PERF-04 | Fenêtre ouverte : démarrage de l'UI **< 1 s** à chaud. |
+| PERF-05 | v2.0, fenêtre ouverte, replay désarmé, app entière : RAM **≤ 80 Mo** sur les pages (cible 60 Mo, galerie de 500 clips comprise) et **≤ 200 Mo** pendant la lecture d'un clip (cible 150 Mo). Sans le focus et hors lecture, la fenêtre ajoute **< 0,1 point** de CPU, replay armé ou non. RAM mesurée comme pour PERF-01. |
 
 ## 3. Hors périmètre de la V1 (décisions, pas reports)
 
