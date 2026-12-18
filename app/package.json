@@ -9,8 +9,9 @@
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
     "lint": "biome lint --error-on-warnings .",
+    "knip": "knip",
     "test": "node --test tests/i18n.test.mjs && vitest run",
-    "verify:fast": "npm run typecheck && npm run lint",
+    "verify:fast": "npm run typecheck && npm run lint && npm run knip",
     "verify:rust": "cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace",
     "verify": "npm run verify:fast && npm run build && npm test && npm run verify:rust",
     "tauri": "tauri"
@@ -30,6 +31,7 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^6.1.2",
+    "knip": "6.56.2",
     "tailwindcss": "^4.3.3",
     "typescript": "~5.9.3",
     "vite": "^8.3.8",

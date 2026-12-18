@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { type LibraryChange, onLibraryChanged } from "./ipc.ts";
 
-export const REFRESH_DELAY_MS = 200;
+const REFRESH_DELAY_MS = 200;
 
 type Subscribe = (handler: (change: LibraryChange) => void) => Promise<() => void>;
 

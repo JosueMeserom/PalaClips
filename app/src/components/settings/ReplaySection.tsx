@@ -27,7 +27,7 @@ const RAM_SHARE_LIMIT = 0.4;
 const AFTER_PRESETS = [0, 10, 30, 60, 300, 600];
 const MAX_AFTER_SECS = 600;
 
-export const DURATIONS = [5, 10, 15, 30, 45, 60, 90, 120, 180, 300, 600, 900, 1200, 1800, 2700, 3600];
+const DURATIONS = [5, 10, 15, 30, 45, 60, 90, 120, 180, 300, 600, 900, 1200, 1800, 2700, 3600];
 const FPS = [30, 60, 120, 144, 165, 240];
 const HEIGHTS = [720, 1080, 1440, 2160];
 const KEYFRAMES = [0.5, 1, 2, 4];
@@ -42,7 +42,7 @@ const CPU_ENCODER_MEMORY = {
   av1: { base: 25e6, perPixel: 57 },
 };
 
-export function cpuEncoderBytes(codec: VideoCodec, width: number, height: number, fps: number): number {
+function cpuEncoderBytes(codec: VideoCodec, width: number, height: number, fps: number): number {
   const pixels = width * height;
   const memory =
     codec === "av1"
@@ -83,7 +83,7 @@ export function durationLabel(seconds: number): string {
     : t("units.minutesSeconds", { minutes: Math.floor(minutes), seconds: seconds % 60 });
 }
 
-export function withCurrent(presets: number[], current: number): number[] {
+function withCurrent(presets: number[], current: number): number[] {
   return presets.includes(current) ? presets : [...presets, current].sort((a, b) => a - b);
 }
 

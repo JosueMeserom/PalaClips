@@ -78,6 +78,10 @@ jobs:
         working-directory: app
         run: npm run lint
 
+      - name: Code mort
+        working-directory: app
+        run: npm run knip
+
       - name: Types et build
         working-directory: app
         run: npm run build
