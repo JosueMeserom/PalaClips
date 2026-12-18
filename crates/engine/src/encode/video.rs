@@ -11,6 +11,7 @@ use super::convert::Size;
 use super::d3d11::{ffmpeg_error, hw_device_context, hw_frames_context};
 use super::log::route_ffmpeg_logs;
 use super::mf::{limit_mf_workers, mf_worker_threads};
+use super::packet::fit_packet;
 use super::threads::lower_encoder_threads;
 use crate::config::VideoCodec;
 use crate::error::{EngineError, Result};
@@ -193,7 +194,7 @@ impl VideoEncoder {
     fn drain(&mut self, on_packet: &mut impl FnMut(AVPacket) -> Result<()>) -> Result<()> {
         loop {
             match self.context.receive_packet() {
-                Ok(packet) => on_packet(packet)?,
+                Ok(packet) => on_packet(fit_packet(packet)?)?,
                 Err(RsmpegError::EncoderDrainError | RsmpegError::EncoderFlushedError) => {
                     return Ok(());
                 }
