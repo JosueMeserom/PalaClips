@@ -5,6 +5,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ## [Non publié]
 
+## [1.5.2] - 2026-12-18
+
 ### Corrigé
 - Replay en mémoire avec l'encodeur Intel Quick Sync : chaque image gardait un tampon de plusieurs
   Mo, presque vide. Pour 30 s de replay en 2560 x 1600 à 60 i/s, l'app réservait environ 11 Go de
