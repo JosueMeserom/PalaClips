@@ -24,12 +24,14 @@ $cores = [Environment]::ProcessorCount
 New-Item -ItemType Directory -Force $thumbnails, $journals | Out-Null
 function Write-Journal([string]$Line) { $Line | Tee-Object -FilePath $journal -Append | Write-Host }
 
-Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type -Namespace Spike -Name Win -MemberDefinition @'
 [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
 [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
 [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
 [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint from, uint to, bool attach);
+[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, int[] area);
 [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
 [DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint flags);
 '@
@@ -56,10 +58,24 @@ function Set-Foreground([IntPtr]$Window) {
     throw "Windows ne donne pas le premier plan à la fenêtre voulue"
 }
 
+[Spike.Win]::SetProcessDPIAware() | Out-Null
+
+function Save-Capture([string]$Name) {
+    if (-not $Smoke) { return }
+    $area = [int[]]::new(4)
+    [Spike.Win]::GetWindowRect($script:window, $area) | Out-Null
+    $picture = [System.Drawing.Bitmap]::new($area[2] - $area[0], $area[3] - $area[1])
+    $canvas = [System.Drawing.Graphics]::FromImage($picture)
+    $canvas.CopyFromScreen($area[0], $area[1], 0, 0, $picture.Size)
+    $picture.Save((Join-Path $journals "ui-spike-$Video-$Name.png"))
+    $canvas.Dispose(); $picture.Dispose()
+}
+
 function Wait-Window {
+    $title = "PalaClips UI spike"
     $deadline = (Get-Date).AddSeconds(15)
-    do { Wait-Quietly 0.2; $script:app.Refresh() } until ($script:app.HasExited -or $script:app.MainWindowHandle -ne [IntPtr]::Zero -or (Get-Date) -gt $deadline)
-    if ($script:app.HasExited -or $script:app.MainWindowHandle -eq [IntPtr]::Zero) { throw "fenêtre du prototype introuvable" }
+    do { Wait-Quietly 0.2; $script:app.Refresh() } until ($script:app.HasExited -or $script:app.MainWindowTitle -eq $title -or (Get-Date) -gt $deadline)
+    if ($script:app.HasExited -or $script:app.MainWindowTitle -ne $title) { throw "fenêtre du prototype introuvable" }
     $script:app.MainWindowHandle
 }
 
@@ -133,11 +149,13 @@ try {
         foreach ($page in "state", "gallery") {
             Send-Command $page
             Measure-State "passe $pass, $page, avec focus" $window $Seconds
+            Save-Capture $page
             Measure-State "passe $pass, $page, sans focus" $parking.Handle $Seconds
         }
     }
     Send-Command "play $clip"
     Measure-State "lecture 1440p60 HEVC, avec focus" $window ($PlaySeconds - $Settle)
+    Save-Capture "lecture"
     Send-Command "stop"
     Measure-State "galerie après lecture" $window $Seconds
     Send-Command "close"
@@ -145,6 +163,7 @@ try {
     Send-Command "open"
     $window = Wait-Window
     Measure-State "fenêtre rouverte, galerie" $window $Seconds
+    Save-Capture "rouverte"
     Send-Command "quit"
     if (-not $app.WaitForExit(10000)) { throw "le prototype ne se ferme pas" }
     $lines.Result, $errors.Result | Set-Content $output -Encoding utf8
