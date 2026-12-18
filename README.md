@@ -73,7 +73,7 @@ Anti-Cheat.
   process remains.
 - Private: no account, no telemetry, no injection into games.
 - **Automatic updates**, verified with a signature before they install.
-- Interface in English and French.
+- Interface in English, French and Spanish.
 
 ## Screenshots
 

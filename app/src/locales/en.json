@@ -240,7 +240,8 @@
       "languages": {
         "system": "System",
         "fr": "Français",
-        "en": "English"
+        "en": "English",
+        "es": "Español"
       },
       "diagnostic": "Diagnostics",
       "diagnosticHelp": "A zip with the logs, anonymized settings and system info.",

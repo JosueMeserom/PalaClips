@@ -48,11 +48,12 @@
     "windows": {
       "nsis": {
         "installMode": "currentUser",
-        "languages": ["French", "English"],
+        "languages": ["French", "English", "Spanish"],
         "displayLanguageSelector": false,
         "customLanguageFiles": {
           "French": "nsis/French.nsh",
-          "English": "nsis/English.nsh"
+          "English": "nsis/English.nsh",
+          "Spanish": "nsis/Spanish.nsh"
         }
       },
       "webviewInstallMode": {

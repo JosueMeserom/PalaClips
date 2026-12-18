@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import { AppWindow, Gamepad2, Layers, Mic } from "lucide-react";
 import en from "../locales/en.json";
+import es from "../locales/es.json";
 import fr from "../locales/fr.json";
 import { t } from "./i18n.ts";
 import type { EngineConfig, TrackKind } from "./ipc.ts";
@@ -8,7 +9,7 @@ import type { EngineConfig, TrackKind } from "./ipc.ts";
 const APP_COLORS = 11;
 
 const DEFAULT_TITLES = new Map<string, TrackKind>(
-  [fr, en].flatMap(({ tracks }) => [
+  [fr, en, es].flatMap(({ tracks }) => [
     [tracks.mix, "mix"],
     [tracks.microphone, "microphone"],
     [tracks.game, "game"],

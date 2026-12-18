@@ -308,7 +308,7 @@ miroir TypeScript `app/src/lib/ipc.ts`.
 
 Textes : aucune phrase affichée ne traverse l'IPC. Une erreur de commande est un
 `Localized { code, params }` ; le front l'affiche par `messages.<code>` de
-`app/src/locales/fr.json` / `en.json` (`errorText`, `message` de `lib/i18n.ts`). Un paramètre
+`app/src/locales/fr.json` / `en.json` / `es.json` (`errorText`, `message` de `lib/i18n.ts`). Un paramètre
 peut être un autre `Localized` (`reason`), traduit à son tour ; `detail` est le texte brut
 d'une erreur système.
 
@@ -324,7 +324,7 @@ d'une erreur système.
 | `get_player` / `set_player { player }` | v1.4 | lecteur : `{ mute_full_mix }` (vrai par défaut), enregistré dans `settings.json` |
 | `reset_settings` | 5 (fait) | tous les réglages par défaut (APP-07) : moteur, confirmation, raccourcis, thème, démarrage avec Windows désactivé |
 | `get_theme` / `set_theme { theme }` | 5 (fait) | `system` / `dark` / `light` ; le front pose `data-theme` sur `<html>` (système suivi par `matchMedia`) |
-| `get_language` / `set_language { language }` | 5 (fait) | APP-08 : `system` / `fr` / `en` ; `get_language` renvoie `{ setting, resolved }` (`system` = langue d'affichage de Windows, français si elle est française, anglais sinon), `set_language` renvoie la langue retenue et retraduit le menu de la zone de notification |
+| `get_language` / `set_language { language }` | 5 (fait) | APP-08 : `system` / `fr` / `en` / `es` ; `get_language` renvoie `{ setting, resolved }` (`system` = langue d'affichage de Windows, français si elle est française, anglais sinon), `set_language` renvoie la langue retenue et retraduit le menu de la zone de notification |
 | `suspend_hotkeys` / `resume_hotkeys` | 5 (fait) | pendant la saisie d'un raccourci : sinon `RegisterHotKey` intercepte la combinaison avant la fenêtre |
 | `list_capture_targets` | 5 | écrans + fenêtres + miniatures |
 | `calibrate_audio` | 5 (fait) | assistant de calibrage (AUD-11) : capture temporaire de l'écran principal, flash + bip 10 s, mesure par piste, replay réarmé ; renvoie mesures et décalages proposés (rien n'est appliqué) |

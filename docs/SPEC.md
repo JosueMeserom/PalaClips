@@ -125,7 +125,7 @@ sans lui, encodage par le processeur (ENC-06, v1.1).
 | APP-05 | Raccourcis globaux **personnalisables**, avec détection des conflits et touches réservées refusées. |
 | APP-06 | **Premier lancement guidé** : vérifications (Windows, encodeur, WebView2, dossier), choix des sources (dont le micro, "Aussi dans Mix complet" et "Audio du bureau"), du dossier des clips, du replay et des raccourcis, test de sauvegarde. |
 | APP-07 | Réglages persistants, versionnés avec migration, bouton "Réinitialiser". |
-| APP-08 | Interface en **français et en anglais** (langue du système par défaut). |
+| APP-08 | Interface en **français, en anglais et en espagnol** (langue du système par défaut). |
 | APP-09 | Journaux avec rotation ; **Exporter un diagnostic** (zip : logs, réglages anonymisés, infos système). |
 | APP-10 | **Mises à jour automatiques** depuis GitHub Releases (signature Tauri vérifiée), avec notes de version. |
 | APP-11 | Installeur Windows (NSIS, par utilisateur, sans droits admin) ; la désinstallation conserve les clips. |

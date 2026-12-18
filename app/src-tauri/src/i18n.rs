@@ -11,6 +11,7 @@ pub enum LanguageSetting {
     System,
     Fr,
     En,
+    Es,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -18,6 +19,7 @@ pub enum LanguageSetting {
 pub enum Language {
     Fr,
     En,
+    Es,
 }
 
 impl LanguageSetting {
@@ -26,25 +28,28 @@ impl LanguageSetting {
             Self::System => system_language(),
             Self::Fr => Language::Fr,
             Self::En => Language::En,
+            Self::Es => Language::Es,
         }
     }
 }
 
 const PRIMARY_LANGUAGE_MASK: u16 = 0x3ff;
 const LANG_FRENCH: u16 = 0x0c;
+const LANG_SPANISH: u16 = 0x0a;
 
 pub fn system_language() -> Language {
     // SAFETY: GetUserDefaultUILanguage takes no argument and only reads the user's profile.
     let id = unsafe { windows::Win32::Globalization::GetUserDefaultUILanguage() };
-    if id & PRIMARY_LANGUAGE_MASK == LANG_FRENCH {
-        Language::Fr
-    } else {
-        Language::En
+    match id & PRIMARY_LANGUAGE_MASK {
+        LANG_FRENCH => Language::Fr,
+        LANG_SPANISH => Language::Es,
+        _ => Language::En,
     }
 }
 
 static FR: LazyLock<Value> = LazyLock::new(|| parse(include_str!("../../src/locales/fr.json")));
 static EN: LazyLock<Value> = LazyLock::new(|| parse(include_str!("../../src/locales/en.json")));
+static ES: LazyLock<Value> = LazyLock::new(|| parse(include_str!("../../src/locales/es.json")));
 
 fn parse(text: &str) -> Value {
     serde_json::from_str(text).unwrap_or(Value::Null)
@@ -54,6 +59,7 @@ pub fn text(language: Language, key: &str) -> String {
     let dictionary = match language {
         Language::Fr => &*FR,
         Language::En => &*EN,
+        Language::Es => &*ES,
     };
     key.split('.')
         .try_fold(dictionary, |node, part| node.get(part))
@@ -89,9 +95,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn both_dictionaries_parse() {
+    fn every_dictionary_parses() {
         assert!(FR.is_object());
         assert!(EN.is_object());
+        assert!(ES.is_object());
     }
 
     #[test]
@@ -119,6 +126,10 @@ mod tests {
         assert_eq!(
             render(Language::En, &message),
             "Clip not saved: the replay isn't armed."
+        );
+        assert_eq!(
+            render(Language::Es, &message),
+            "Clip sin guardar: la repetición no está activada."
         );
     }
 

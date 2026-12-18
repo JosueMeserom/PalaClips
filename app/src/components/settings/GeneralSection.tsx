@@ -26,7 +26,7 @@ import { applyTheme } from "../../lib/theme.ts";
 import { Segmented, SettingRow, Switch } from "./controls.tsx";
 
 const THEMES: Theme[] = ["system", "dark", "light"];
-const LANGUAGES: LanguageSetting[] = ["system", "fr", "en"];
+const LANGUAGES: LanguageSetting[] = ["system", "fr", "en", "es"];
 
 function notesInLanguage(notes: string): string {
   const heading = translate(`settings.general.languages.${currentLanguage()}`);

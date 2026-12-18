@@ -240,7 +240,8 @@
       "languages": {
         "system": "Système",
         "fr": "Français",
-        "en": "English"
+        "en": "English",
+        "es": "Español"
       },
       "diagnostic": "Diagnostic",
       "diagnosticHelp": "Un zip avec les journaux, les réglages anonymisés et les infos système.",

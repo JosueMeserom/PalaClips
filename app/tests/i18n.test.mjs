@@ -109,6 +109,7 @@ function placeholders(text) {
 
 const fr = JSON.parse(readFileSync(join(src, "locales", "fr.json"), "utf8"));
 const en = JSON.parse(readFileSync(join(src, "locales", "en.json"), "utf8"));
+const es = JSON.parse(readFileSync(join(src, "locales", "es.json"), "utf8"));
 
 test("no visible string is written in a component", () => {
   const found = files(src, [".ts", ".tsx"])
@@ -117,16 +118,18 @@ test("no visible string is written in a component", () => {
   assert.deepEqual(found, [], `chaînes visibles en dur (à mettre dans locales/*.json) :\n${found.join("\n")}`);
 });
 
-test("french and english have the same keys and placeholders", () => {
+test("every language has the same keys and placeholders", () => {
   const french = new Map(leaves(fr));
-  const english = new Map(leaves(en));
-  assert.deepEqual([...english.keys()].sort(), [...french.keys()].sort());
-  for (const [key, text] of french) {
-    assert.deepEqual(placeholders(english.get(key)), placeholders(text), key);
+  for (const translation of [en, es]) {
+    const texts = new Map(leaves(translation));
+    assert.deepEqual([...texts.keys()].sort(), [...french.keys()].sort());
+    for (const [key, text] of french) {
+      assert.deepEqual(placeholders(texts.get(key)), placeholders(text), key);
+    }
   }
 });
 
-test("every code sent by rust has a text in both languages", () => {
+test("every code sent by rust has a text in every language", () => {
   const codes = new Set(
     files(join(repo, "crates"), [".rs"])
       .concat(files(join(app, "src-tauri", "src"), [".rs"]))
@@ -134,7 +137,7 @@ test("every code sent by rust has a text in both languages", () => {
       .map((match) => match[1]),
   );
   assert.ok(codes.size > 40, `${codes.size} codes`);
-  const missing = [...codes].filter((code) => typeof fr.messages[code] !== "string" || typeof en.messages[code] !== "string");
+  const missing = [...codes].filter((code) => [fr, en, es].some(({ messages }) => typeof messages[code] !== "string"));
   assert.deepEqual(missing, []);
 });
 
