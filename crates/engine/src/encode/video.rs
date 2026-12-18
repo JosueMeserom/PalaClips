@@ -407,6 +407,8 @@ fn set_private_options(
 mod tests {
     use rsmpeg::avutil::ra;
 
+    use super::super::packet::tests::is_fitted;
+    use super::super::readback::tests::warp_device;
     use super::*;
 
     #[test]
@@ -433,5 +435,45 @@ mod tests {
                 .expect("encode");
         }
         assert!(packets >= 35, "{packets} paquets pour 40 images");
+    }
+
+    fn gray_frame(encoder: &mut VideoEncoder, noise: bool) -> AVFrame {
+        let frame = encoder.acquire_frame().expect("frame");
+        let mut seed = 1u32;
+        for (plane, rows) in [(0, 240), (1, 120), (2, 120)] {
+            let length = frame.linesize[plane] as usize * rows;
+            // SAFETY: each 4:2:0 plane of this 320x240 frame holds `linesize * rows` writable bytes.
+            let pixels = unsafe { std::slice::from_raw_parts_mut(frame.data[plane], length) };
+            for pixel in pixels {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                *pixel = if noise { (seed >> 24) as u8 } else { 128 };
+            }
+        }
+        frame
+    }
+
+    #[test]
+    fn small_packets_after_a_large_keyframe_do_not_keep_its_buffer() {
+        let settings = VideoEncoderSettings {
+            encoder: "libsvtav1".into(),
+            size: Size::new(320, 240),
+            fps: 30,
+            bitrate_kbps: 4_000,
+            keyframe_interval_secs: 10.0,
+        };
+        let mut encoder = VideoEncoder::open(&warp_device(), &settings).expect("encoder");
+        let mut packets = Vec::new();
+        let mut keep = |packet: AVPacket| {
+            packets.push((packet.size, is_fitted(&packet)));
+            Ok(())
+        };
+        for pts in 0..30 {
+            let frame = gray_frame(&mut encoder, pts == 0);
+            encoder.encode(frame, pts, &mut keep).expect("encode");
+        }
+        encoder.finish(&mut keep).expect("finish");
+
+        assert!(packets.len() > 1, "{packets:?}");
+        assert!(packets.iter().all(|(_, fitted)| *fitted), "{packets:?}");
     }
 }

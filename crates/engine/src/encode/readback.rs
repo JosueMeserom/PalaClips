@@ -326,7 +326,7 @@ fn offset_planes(frame: &AVFrame, format: ffi::AVPixelFormat, left: i32, top: i3
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use windows::Win32::Foundation::HMODULE;
     use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_WARP;
     use windows::Win32::Graphics::Direct3D11::{
@@ -338,7 +338,7 @@ mod tests {
 
     const RED_BT709_LIMITED: (u8, u8, u8) = (63, 102, 240);
 
-    fn warp_device() -> ID3D11Device {
+    pub(in crate::encode) fn warp_device() -> ID3D11Device {
         let mut device = None;
         for flags in [
             D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT,
