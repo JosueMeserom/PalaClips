@@ -1,0 +1,178 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "files": {
+    "includes": [
+      "src/**/*.ts",
+      "src/**/*.tsx",
+      "tests/**/*.mjs",
+      "vite.config.ts"
+    ]
+  },
+  "formatter": {
+    "enabled": false
+  },
+  "assist": {
+    "enabled": false
+  },
+  "linter": {
+    "rules": {
+      "preset": "none",
+      "complexity": {
+        "noExcessiveCognitiveComplexity": {
+          "level": "error",
+          "options": {
+            "maxAllowedComplexity": 15
+          }
+        },
+        "noExcessiveLinesPerFunction": {
+          "level": "error",
+          "options": {
+            "maxLines": 80,
+            "skipBlankLines": true
+          }
+        },
+        "useMaxParams": {
+          "level": "error",
+          "options": {
+            "max": 4
+          }
+        }
+      },
+      "style": {
+        "noExcessiveLinesPerFile": {
+          "level": "error",
+          "options": {
+            "maxLines": 500,
+            "skipBlankLines": true
+          }
+        }
+      },
+      "suspicious": {
+        "noExplicitAny": "error",
+        "noConsole": "error",
+        "noImportCycles": "error"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": [
+        "**/*.test.*"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noExcessiveLinesPerFunction": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/lib/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "**/components/**"
+                    ],
+                    "message": "lib stays free of the screens: move the shared piece into lib, or pass it in as an argument."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/App.tsx",
+        "src/components/compress/ClipPicker.tsx",
+        "src/components/compress/CompressPage.tsx",
+        "src/components/gallery/ClipCard.tsx",
+        "src/components/gallery/ClipGrid.tsx",
+        "src/components/gallery/ExportBar.tsx",
+        "src/components/gallery/Gallery.tsx",
+        "src/components/gallery/Player.tsx",
+        "src/components/gallery/Timeline.tsx",
+        "src/components/onboarding/Onboarding.tsx",
+        "src/components/settings/AudioSection.tsx",
+        "src/components/settings/CaptureSection.tsx",
+        "src/components/settings/GamesSection.tsx",
+        "src/components/settings/GeneralSection.tsx",
+        "src/components/settings/ReplaySection.tsx",
+        "src/lib/useEngine.ts"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noExcessiveLinesPerFunction": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/components/PerformancePanel.tsx",
+        "src/components/StatusBanner.tsx",
+        "src/components/compress/ClipPicker.tsx",
+        "src/components/gallery/ClipCard.tsx",
+        "src/components/gallery/ClipGrid.tsx",
+        "src/components/gallery/ExportBar.tsx",
+        "src/components/gallery/Gallery.tsx",
+        "src/components/gallery/Player.tsx",
+        "src/components/gallery/Timeline.tsx",
+        "src/components/gallery/TrackLane.tsx",
+        "src/components/onboarding/Onboarding.tsx",
+        "src/components/settings/AudioSection.tsx",
+        "src/components/settings/CaptureSection.tsx",
+        "src/components/settings/GamesSection.tsx",
+        "src/components/settings/ReplaySection.tsx",
+        "src/lib/leaveGuard.ts",
+        "src/lib/useEngine.ts",
+        "tests/i18n.test.mjs"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noExcessiveCognitiveComplexity": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/components/onboarding/Onboarding.tsx",
+        "src/components/settings/AudioSection.tsx",
+        "src/lib/ipc.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noExcessiveLinesPerFile": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/lib/levels.ts",
+        "src/lib/playerMix.ts"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "useMaxParams": "off"
+          }
+        }
+      }
+    }
+  ]
+}

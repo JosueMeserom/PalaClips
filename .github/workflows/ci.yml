@@ -74,6 +74,10 @@ jobs:
         working-directory: app
         run: npm ci
 
+      - name: Limites et couches
+        working-directory: app
+        run: npm run lint
+
       - name: Types et build
         working-directory: app
         run: npm run build
