@@ -1,0 +1,148 @@
+import { ListView, LineEdit, AboutSlint } from "std-widgets.slint";
+
+export struct Card {
+    title: string,
+    thumbnail: image,
+}
+
+component NavItem inherits Rectangle {
+    in property <string> label;
+    in property <bool> current;
+    callback activated();
+    height: 40px;
+    border-radius: 6px;
+    background: current ? #2a2d38 : touch.has-hover ? #20232c : transparent;
+    border-width: focus.has-focus ? 2px : 0px;
+    border-color: #7aa2ff;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checked: root.current;
+    accessible-action-default => { root.activated(); }
+    focus := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == Key.Space) {
+                root.activated();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        clicked => { root.activated(); }
+    }
+    Text {
+        x: 14px;
+        text: root.label;
+        color: #eceef4;
+        font-size: 14px;
+        vertical-alignment: center;
+        height: 100%;
+    }
+}
+
+component Meter inherits Rectangle {
+    in property <string> label;
+    in property <float> level;
+    height: 28px;
+    accessible-role: progress-indicator;
+    accessible-label: root.label;
+    accessible-value: round(root.level * 100) + " %";
+    Text {
+        width: 140px;
+        text: root.label;
+        color: #c3c7d4;
+        vertical-alignment: center;
+        height: 100%;
+    }
+    Rectangle {
+        x: 150px;
+        width: parent.width - 150px;
+        height: 8px;
+        border-radius: 4px;
+        background: #262934;
+        Rectangle {
+            x: 0px;
+            width: parent.width * clamp(root.level, 0, 1);
+            border-radius: 4px;
+            background: #57c98a;
+        }
+    }
+}
+
+component ClipCard inherits Rectangle {
+    in property <Card> card;
+    border-radius: 8px;
+    background: #1c1e26;
+    clip: true;
+    accessible-role: button;
+    accessible-label: root.card.title;
+    VerticalLayout {
+        Image {
+            height: 135px;
+            source: root.card.thumbnail;
+            image-fit: cover;
+        }
+        Text {
+            text: root.card.title;
+            color: #eceef4;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+export component MainWindow inherits Window {
+    in-out property <int> page: 0;
+    in property <[[Card]]> rows;
+    in property <[float]> levels;
+    in property <[string]> tracks;
+    in-out property <string> note;
+    in property <image> frame;
+    title: "PalaClips UI spike";
+    preferred-width: 1200px;
+    preferred-height: 800px;
+    background: #14151a;
+    HorizontalLayout {
+        Rectangle {
+            width: 200px;
+            background: #191b22;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 4px;
+                alignment: start;
+                NavItem { label: "État"; current: root.page == 0; activated => { root.page = 0; } }
+                NavItem { label: "Galerie"; current: root.page == 1; activated => { root.page = 1; } }
+                NavItem { label: "À propos"; current: root.page == 2; activated => { root.page = 2; } }
+            }
+        }
+        Rectangle {
+            if root.page == 0: VerticalLayout {
+                padding: 24px;
+                spacing: 12px;
+                alignment: start;
+                for track[index] in root.tracks: Meter { label: track; level: root.levels[index]; }
+                LineEdit { text <=> root.note; placeholder-text: "Nom du clip"; accessible-label: "Nom du clip"; }
+            }
+            if root.page == 1: ListView {
+                for row in root.rows: HorizontalLayout {
+                    height: 184px;
+                    padding: 8px;
+                    spacing: 12px;
+                    for card in row: ClipCard { card: card; }
+                }
+            }
+            if root.page == 3: Image { x: 24px; y: 24px; width: 944px; height: 531px; source: root.frame; }
+            if root.page == 3: VerticalLayout {
+                padding: 24px;
+                padding-top: 579px;
+                alignment: start;
+                Text { text: "Lecture"; color: #eceef4; font-size: 14px; }
+            }
+            if root.page == 2: VerticalLayout {
+                alignment: center;
+                AboutSlint { }
+            }
+        }
+    }
+}

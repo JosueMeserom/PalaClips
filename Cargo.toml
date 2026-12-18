@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     "crates/engine",
     "crates/cli",
+    "crates/ui-spike",
     "app/src-tauri",
 ]
 default-members = ["crates/engine", "crates/cli"]
