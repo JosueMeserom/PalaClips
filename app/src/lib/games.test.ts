@@ -34,6 +34,21 @@ describe("known apps", () => {
     expect([...apps.values()]).toEqual([{ exe: "Discord.exe", name: "Discord", processId: 7 }]);
   });
 
+  test("an_app_is_known_by_its_window_but_not_by_a_screen", () => {
+    const screen: TargetInfo = {
+      kind: "monitor",
+      device_name: "\\\\.\\DISPLAY1",
+      monitor_path: null,
+      name: "Screen",
+      width: 2560,
+      height: 1440,
+      refresh_rate: 240,
+      primary: true,
+    };
+    const apps = knownApps({}, [], [target, screen], []);
+    expect([...apps.values()]).toEqual([{ exe: "discord.exe", name: "Discord", processId: 8 }]);
+  });
+
   test("a_closed_app_taken_for_a_game_is_still_known", () => {
     const apps = knownApps({ "tools3000.exe": "Tools" }, [], [], ["cs2.exe"]);
     expect(apps.get("tools3000.exe")).toEqual({ exe: "tools3000.exe", name: "Tools", processId: null });

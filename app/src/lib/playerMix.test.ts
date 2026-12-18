@@ -15,6 +15,11 @@ describe("player mix", () => {
     expect(mutes(["mix", "microphone"])).toEqual([false, false]);
   });
 
+  test("one_separate_app_or_game_is_enough_to_mute_the_full_mix", () => {
+    expect(mutes(["mix", "application"])).toEqual([true, false]);
+    expect(mutes(["mix", "game"])).toEqual([true, false]);
+  });
+
   test("the_setting_off_plays_every_track", () => {
     expect(mutes(separate, false)).toEqual([false, false, false, false]);
   });
