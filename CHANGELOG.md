@@ -5,6 +5,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ## [Non publié]
 
+## [1.5.1] - 2026-12-18
+
 ### Sécurité
 - Mise à jour des composants touchés par des failles publiées : SQLite (index des clips), `zip`
   (module de mise à jour), `serde_json`, `url` et `cookie`. Côté développement, Vite passe en
