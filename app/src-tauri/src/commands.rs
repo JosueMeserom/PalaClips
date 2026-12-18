@@ -19,16 +19,6 @@ use crate::settings::{Feedback, Player, Theme};
 use crate::{AppStatus, EngineSlot, internal_error};
 
 #[tauri::command]
-pub fn engine_version() -> &'static str {
-    palaclips_engine::VERSION
-}
-
-#[tauri::command]
-pub fn default_config() -> EngineConfig {
-    EngineConfig::default()
-}
-
-#[tauri::command]
 pub fn get_state(slot: State<'_, EngineSlot>) -> Result<AppStatus, Localized> {
     slot.status
         .lock()

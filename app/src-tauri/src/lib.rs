@@ -742,8 +742,6 @@ pub fn run() {
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![
-            commands::engine_version,
-            commands::default_config,
             commands::get_state,
             commands::get_config,
             commands::set_config,
