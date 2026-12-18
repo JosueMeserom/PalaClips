@@ -268,6 +268,7 @@
       "listening": "Appuie sur la combinaison…",
       "listeningHint": "Appuie sur la combinaison, Échap pour annuler, Retour arrière pour retirer.",
       "listeningHelp": "Si rien ne s'affiche, la combinaison est déjà prise par une autre application. Échap annule, Retour arrière retire le raccourci.",
+      "gameKey": "Tant que PalaClips tourne, {keys} n'arrive pas jusqu'à tes jeux. Si l'un d'eux s'en sert, ajoute Ctrl, Alt ou Maj.",
       "unavailable": "Déjà pris par une autre application : choisis une autre combinaison.",
       "conflict": "Conflit détecté avec une autre application.",
       "noConflict": "Aucun conflit détecté.",

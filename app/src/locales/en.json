@@ -268,6 +268,7 @@
       "listening": "Press the combination…",
       "listeningHint": "Press the combination, Escape to cancel, Backspace to remove.",
       "listeningHelp": "If nothing shows up, another application already uses the combination. Escape cancels, Backspace removes the hotkey.",
+      "gameKey": "While PalaClips is running, {keys} doesn't reach your games. If one of them uses it, add Ctrl, Alt or Shift.",
       "unavailable": "Already used by another application: pick another combination.",
       "conflict": "Conflict found with another application.",
       "noConflict": "No conflict found.",

@@ -70,7 +70,19 @@ const SYSTEM_SHORTCUTS: &[(Modifiers, Code)] = &[
 fn is_function_key(code: Code) -> bool {
     matches!(
         code,
-        Code::F13
+        Code::F1
+            | Code::F2
+            | Code::F3
+            | Code::F4
+            | Code::F5
+            | Code::F6
+            | Code::F7
+            | Code::F8
+            | Code::F9
+            | Code::F10
+            | Code::F11
+            | Code::F12
+            | Code::F13
             | Code::F14
             | Code::F15
             | Code::F16
@@ -185,7 +197,7 @@ mod tests {
 
     #[test]
     fn canonical_names_parse_back_to_the_same_shortcut() {
-        for keys in ["ctrl+shift+s", "Alt+1", "Ctrl+Alt+F9", "F13"] {
+        for keys in ["ctrl+shift+s", "Alt+1", "Ctrl+Alt+F9", "F8", "F13"] {
             let shortcut = parse(keys).expect(keys);
             assert_eq!(parse(&canonical(&shortcut)).expect("canonical"), shortcut);
         }
@@ -203,13 +215,21 @@ mod tests {
             "Ctrl+Shift+Escape",
             "Super+G",
             "G",
-            "F10",
+            "Home",
             "Shift+R",
             "Alt+Enter",
         ] {
             assert!(parse(keys).is_err(), "{keys}");
         }
         assert!(parse("Ctrl+Shift+R").is_ok());
+    }
+
+    #[test]
+    fn function_keys_work_on_their_own() {
+        for number in 1..=24 {
+            let keys = format!("F{number}");
+            assert_eq!(canonical(&parse(&keys).expect(&keys)), keys);
+        }
     }
 
     #[test]

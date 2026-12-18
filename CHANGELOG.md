@@ -5,6 +5,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ## [Non publié]
 
+### Ajouté
+- Raccourcis : F1 à F12 s'utilisent aussi seules, sans Ctrl, Alt ni Maj. Réglages → Raccourcis
+  avertit que la touche n'arrive alors plus au jeu (APP-05).
+
 ## [1.5.2] - 2026-12-18
 
 ### Corrigé

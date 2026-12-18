@@ -15,6 +15,8 @@ const ACTIONS: HotkeyAction[] = ["save_replay", "toggle_replay", "toggle_recordi
 
 const MODIFIER_KEYS = new Set(["Control", "Alt", "Shift", "Meta", "AltGraph", "OS"]);
 
+const GAME_KEY = /^F([1-9]|1[0-2])$/;
+
 function displayKey(part: string): string {
   if (part === "Shift") return t("keys.shift");
   if (part === "Super") return t("keys.super");
@@ -153,20 +155,25 @@ export function HotkeysSection({ only }: { only?: HotkeyAction }) {
       {(only ? [only] : ACTIONS).map((action) => {
         const unavailable = view.unavailable.includes(action);
         const label = t(`messages.action_${action}`);
+        const keys = view.hotkeys[action];
+        const help =
+          listening === action
+            ? t("settings.hotkeys.listeningHelp")
+            : keys && GAME_KEY.test(keys)
+              ? t("settings.hotkeys.gameKey", { keys })
+              : undefined;
         return (
           <SettingRow
             key={action}
             label={label}
-            help={
-              listening === action ? t("settings.hotkeys.listeningHelp") : undefined
-            }
+            help={help}
             error={
               errors[action] ?? (unavailable ? t("settings.hotkeys.unavailable") : null)
             }
           >
             <HotkeyField
               label={label}
-              keys={view.hotkeys[action]}
+              keys={keys}
               listening={listening === action}
               faulty={unavailable || Boolean(errors[action])}
               onListen={() => listen(action)}
