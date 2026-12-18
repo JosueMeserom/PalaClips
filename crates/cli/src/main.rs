@@ -22,8 +22,8 @@ use clap::{Parser, Subcommand};
 use palaclips_engine::{
     EngineConfig, VERSION,
     config::{
-        CaptureTarget, EncoderChoice, GpuPriority, OutputResolution, VideoCodec, VideoQuality,
-        VideoSettings,
+        CaptureTarget, DEFAULT_AUDIO_KBPS, EncoderChoice, GpuPriority, OutputResolution,
+        VideoCodec, VideoQuality, VideoSettings,
     },
     replay::{buffer_window, estimate_buffer_bytes},
 };
@@ -454,11 +454,16 @@ fn main() -> Result<()> {
                 duration,
                 palaclips_engine::config::VideoSettings::default().keyframe_interval_secs,
             );
-            let bytes = estimate_buffer_bytes(video_kbps, audio_tracks, window);
+            let bytes = estimate_buffer_bytes(video_kbps, DEFAULT_AUDIO_KBPS, audio_tracks, window);
             println!("≈ {:.0} Mo", bytes as f64 / 1_000_000.0);
             println!(
                 "fichier : {} octets par minute",
-                palaclips_engine::replay::estimate_file_bytes(video_kbps, audio_tracks, 60.0)
+                palaclips_engine::replay::estimate_file_bytes(
+                    video_kbps,
+                    DEFAULT_AUDIO_KBPS,
+                    audio_tracks,
+                    60.0
+                )
             );
         }
         #[cfg(windows)]
@@ -1168,6 +1173,7 @@ fn run_capture(
                 stream.origin,
                 Hns::from_millis(offset_ms.into()),
                 Mixdown::None,
+                DEFAULT_AUDIO_KBPS,
             )
         })
         .collect::<palaclips_engine::Result<Vec<_>>>()?;

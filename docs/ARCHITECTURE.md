@@ -154,7 +154,7 @@ charges :
 - Écran HDR : capture FP16 scRGB → `HdrToSdr` (pixel shader : ÷ blanc SDR, sRGB) → BGRA8 →
   même chemin.
 - CBR pour le replay, intervalle d'images clés configurable.
-- AAC-LC 48 kHz stéréo, 192 kb/s, un encodeur par piste ; PTS = numéro d'échantillon, le
+- AAC-LC 48 kHz stéréo, 192 kb/s par défaut (64 à 320, `audio.bitrate_kbps`), un encodeur par piste ; PTS = numéro d'échantillon, le
   premier paquet a un PTS négatif (amorçage de 1024 échantillons) que la liste d'édition MP4
   compense (`start_time = 0`).
 - Une seule session matérielle partagée par le replay et l'enregistrement.

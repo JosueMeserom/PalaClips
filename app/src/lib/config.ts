@@ -72,6 +72,8 @@ export function createConfigStore<T>(source: {
   };
 }
 
+export const AUDIO_KBPS = [64, 96, 128, 192, 256, 320];
+
 function audioSources(audio: EngineConfig["audio"]): string {
   return JSON.stringify({
     ...audio,

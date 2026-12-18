@@ -1,5 +1,6 @@
 import { FolderOpen, Search, X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { AUDIO_KBPS } from "../../lib/config.ts";
 import { bytes, decibels } from "../../lib/format.ts";
 import { exeStem } from "../../lib/games.ts";
 import { errorText, localeCompare, useT } from "../../lib/i18n.ts";
@@ -20,13 +21,12 @@ import { chosenName, trackColor, trackTitle } from "../../lib/tracks.ts";
 import { MeterBar, useTrackMeter } from "../MeterBar.tsx";
 import { AppGlyph } from "./AppGlyph.tsx";
 import { CalibrationPanel } from "./CalibrationPanel.tsx";
-import { NumberField, Select, Switch } from "./controls.tsx";
+import { NumberField, Select, SettingRow, Switch } from "./controls.tsx";
 import { ConfigFooter, LoadError, useConfigDraft } from "./configDraft.tsx";
 
 const CALM_APP_TRACKS = 12;
 const TRACK_CPU_PERCENT_OF_CORE = 5;
 const TRACK_MEMORY_BYTES = 1.4 * 1024 * 1024;
-const TRACK_BYTES_PER_MINUTE = (192_000 / 8) * 60;
 
 const SESSION_POLL_MS = 100;
 const SESSION_POLL_BACKGROUND_MS = 500;
@@ -574,6 +574,14 @@ export function AudioSection({ status }: { status: AppStatus | null }) {
             />
           ))}
         </ul>
+        <SettingRow label={t("settings.audio.bitrate")} help={t("settings.audio.bitrateHelp")}>
+          <Select
+            label={t("settings.audio.bitrate")}
+            value={audio.bitrate_kbps}
+            options={AUDIO_KBPS.map((value) => ({ value, label: t("units.kbps", { value }) }))}
+            onChange={(bitrate_kbps) => setAudio({ bitrate_kbps })}
+          />
+        </SettingRow>
         {extraTracks > 0 && (
           <p className="border-b border-line px-5 py-3 text-[13px] text-ink-2">
             {t("settings.audio.manyTracks", {
@@ -581,7 +589,7 @@ export function AudioSection({ status }: { status: AppStatus | null }) {
               calm: CALM_APP_TRACKS,
               cpu: extraTracks * TRACK_CPU_PERCENT_OF_CORE,
               memory: bytes(extraTracks * TRACK_MEMORY_BYTES),
-              size: bytes(extraTracks * TRACK_BYTES_PER_MINUTE),
+              size: bytes(extraTracks * ((audio.bitrate_kbps * 1_000) / 8) * 60),
             })}
           </p>
         )}

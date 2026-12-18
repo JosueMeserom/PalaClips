@@ -74,6 +74,7 @@
     "ms": "{value} ms",
     "db": "{value} dB",
     "mbps": "{value} Mb/s",
+    "kbps": "{value} kb/s",
     "seconds": "{value} s",
     "minutes": "{value} min",
     "minutesSeconds": "{minutes} min {seconds} s",
@@ -398,6 +399,8 @@
       "noWindows": "No open windows."
     },
     "audio": {
+      "bitrate": "Audio bitrate",
+      "bitrateHelp": "For each track. The higher it is, the better the sound and the larger the clip.",
       "nameTaken": "“{name}” is already the name of another track.",
       "trackName": "Name of the {name} track",
       "offsetOf": "{name} offset in milliseconds",
@@ -794,6 +797,8 @@
     "presetLabel": "{size} MB · {name}",
     "codec": "Codec",
     "av1Warning": "AV1: often won't play on phones in Discord.",
+    "audioBitrate": "Audio bitrate, per track",
+    "audioAuto": "Automatic",
     "allTracks": "Keep every track",
     "allTracksHelp": "Discord only plays track 1.",
     "drop": "Drop videos here",

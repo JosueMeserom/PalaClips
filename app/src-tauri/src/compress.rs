@@ -58,6 +58,8 @@ pub struct PlanInput {
     #[serde(default)]
     pub audio: Option<AudioSelection>,
     #[serde(default)]
+    pub audio_kbps: Option<u32>,
+    #[serde(default)]
     pub start_secs: f64,
     #[serde(default)]
     pub end_secs: Option<f64>,
@@ -123,6 +125,7 @@ pub fn plan(input: &PlanInput) -> Result<PlanView, Localized> {
         input.codec,
         input.all_tracks,
         input.audio.as_ref(),
+        input.audio_kbps,
         duration_secs,
     )?;
     Ok(view(plan, input.codec, duration_secs))
@@ -168,6 +171,7 @@ impl EngineSlot {
                 codec: input.source.codec,
                 all_tracks: input.source.all_tracks,
                 audio: input.source.audio.clone(),
+                audio_kbps: input.source.audio_kbps,
                 start_secs: input.source.start_secs,
                 end_secs: input.source.end_secs,
                 plan: input.plan.clone(),

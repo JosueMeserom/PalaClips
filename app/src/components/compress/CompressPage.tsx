@@ -17,6 +17,7 @@ import {
   thumbnailOf,
   useCompressDrafts,
 } from "../../lib/compressDrafts.ts";
+import { AUDIO_KBPS } from "../../lib/config.ts";
 import { bytes, clock } from "../../lib/format.ts";
 import { errorText, message, number, useT } from "../../lib/i18n.ts";
 import {
@@ -40,6 +41,7 @@ import { useLibraryChanges } from "../../lib/library.ts";
 
 const SECONDARY =
   "pressable inline-flex h-9 items-center gap-2 rounded-md border border-line-strong px-3.5 font-medium text-ink hover:bg-surface-hover";
+const AUTO_KBPS = 0;
 const ICON_BUTTON = "pressable -m-1 rounded-md p-1.5 text-ink-3 hover:bg-surface-hover hover:text-ink";
 const PRESETS: Preset[] = ["discord", "nitroBasic", "nitro", "other"];
 const HEIGHTS = [2160, 1440, 1080, 720, 480];
@@ -389,6 +391,17 @@ export function CompressPage() {
             { value: "av1", label: t("codecs.av1") },
           ]}
           onChange={(codec) => setOptions({ codec })}
+        />
+      </SettingRow>
+      <SettingRow label={t("compress.audioBitrate")}>
+        <Select
+          label={t("compress.audioBitrate")}
+          value={options.audioKbps ?? AUTO_KBPS}
+          options={[
+            { value: AUTO_KBPS, label: t("compress.audioAuto") },
+            ...AUDIO_KBPS.map((value) => ({ value, label: t("units.kbps", { value }) })),
+          ]}
+          onChange={(value) => setOptions({ audioKbps: value === AUTO_KBPS ? null : value })}
         />
       </SettingRow>
       <SettingRow label={t("compress.allTracks")} help={t("compress.allTracksHelp")}>

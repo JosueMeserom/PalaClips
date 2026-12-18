@@ -3,6 +3,7 @@
     "audio": {
       "app_tracks": [],
       "auto_game_track": true,
+      "bitrate_kbps": 192,
       "desktop_in_full_mix": false,
       "desktop_excludes_palaclips": true,
       "full_mix_label": null,
@@ -164,6 +165,15 @@
         }
       },
       "restarts": false
+    },
+    {
+      "name": "audio_bitrate",
+      "after": {
+        "audio": {
+          "bitrate_kbps": 320
+        }
+      },
+      "restarts": true
     },
     {
       "name": "mic_gain",

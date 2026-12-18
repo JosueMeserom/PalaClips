@@ -78,6 +78,7 @@ pub fn run(args: &CompressArgs) -> Result<()> {
         codec,
         args.all_tracks,
         audio.as_ref(),
+        None,
         duration,
     )?;
     println!(
@@ -115,6 +116,7 @@ pub fn run(args: &CompressArgs) -> Result<()> {
         codec,
         all_tracks: args.all_tracks,
         audio,
+        audio_kbps: None,
         start_secs: args.start,
         end_secs: args.end,
         plan,

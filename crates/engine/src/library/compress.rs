@@ -17,7 +17,7 @@ use super::export::{
 };
 use super::media::open_input;
 use super::stream_title;
-use crate::config::{EncoderChoice, VideoCodec};
+use crate::config::{AUDIO_KBPS_RANGE, EncoderChoice, VideoCodec};
 use crate::encode::{AacEncoder, EncoderInfo, Size, SystemFrameEncoder, pick_encoder};
 use crate::error::{EngineError, Result};
 use crate::mux::{Mp4Writer, MuxStream};
@@ -130,6 +130,8 @@ pub struct CompressRequest {
     #[serde(default)]
     pub audio: Option<AudioSelection>,
     #[serde(default)]
+    pub audio_kbps: Option<u32>,
+    #[serde(default)]
     pub start_secs: f64,
     #[serde(default)]
     pub end_secs: Option<f64>,
@@ -217,12 +219,17 @@ pub fn plan(
     codec: CompressCodec,
     all_tracks: bool,
     audio: Option<&AudioSelection>,
+    audio_kbps: Option<u32>,
     duration_secs: f64,
 ) -> Result<CompressPlan> {
     let tracks = audio_layout(source.audio_tracks.len(), all_tracks, audio).len();
     let total = budget_kbps(target_bytes, duration_secs);
+    let chosen =
+        audio_kbps.map(|kbps| kbps.clamp(*AUDIO_KBPS_RANGE.start(), *AUDIO_KBPS_RANGE.end()));
     let audio_kbps = if tracks == 0 {
         0
+    } else if let Some(kbps) = chosen {
+        kbps
     } else {
         let best = audio_kbps_for(total);
         AUDIO_TIERS
@@ -236,7 +243,7 @@ pub fn plan(
     let video = total - f64::from(audio_kbps) * tracks as f64;
     if video < f64::from(MIN_VIDEO_KBPS) {
         return Err(EngineError::TargetTooSmall {
-            min_mb: minimum_mb(duration_secs, tracks),
+            min_mb: minimum_mb(duration_secs, tracks, chosen.unwrap_or(AUDIO_FLOOR_KBPS)),
         });
     }
     let source_kbps = source.size_bytes as f64 * 8.0 / source.duration_secs.max(0.1) / 1_000.0;
@@ -265,8 +272,8 @@ pub fn plan(
     })
 }
 
-fn minimum_mb(duration_secs: f64, tracks: usize) -> u64 {
-    let kbps = f64::from(MIN_VIDEO_KBPS) + f64::from(AUDIO_FLOOR_KBPS) * tracks as f64;
+fn minimum_mb(duration_secs: f64, tracks: usize, audio_kbps: u32) -> u64 {
+    let kbps = f64::from(MIN_VIDEO_KBPS) + f64::from(audio_kbps) * tracks as f64;
     let bytes = (kbps * 1_000.0 / 8.0 * duration_secs + CONTAINER_FIXED_BYTES)
         / (SIZE_MARGIN - CONTAINER_SHARE);
     (bytes / 1_000_000.0).ceil() as u64
@@ -473,6 +480,7 @@ fn reencoded_plan(
         request.codec,
         request.all_tracks,
         request.audio.as_ref(),
+        request.audio_kbps,
         duration,
     )
 }
@@ -938,7 +946,15 @@ mod tests {
     #[test]
     fn the_plan_fits_the_target_with_its_margin() -> Result<()> {
         let clip = source(2560, 1440, 60.0, 60.0, 300);
-        let plan = plan(&clip, 20_000_000, CompressCodec::H264, false, None, 60.0)?;
+        let plan = plan(
+            &clip,
+            20_000_000,
+            CompressCodec::H264,
+            false,
+            None,
+            None,
+            60.0,
+        )?;
         assert_eq!(plan.audio_tracks, 1);
         assert!(plan.estimated_bytes(60.0) <= 20_000_000, "{plan:?}");
         assert!(plan.estimated_bytes(60.0) >= 19_000_000, "{plan:?}");
@@ -948,13 +964,45 @@ mod tests {
     #[test]
     fn a_tight_target_lowers_resolution_then_frame_rate() -> Result<()> {
         let clip = source(2560, 1440, 60.0, 60.0, 300);
-        let generous = plan(&clip, 500_000_000, CompressCodec::H264, false, None, 60.0)?;
+        let generous = plan(
+            &clip,
+            500_000_000,
+            CompressCodec::H264,
+            false,
+            None,
+            None,
+            60.0,
+        )?;
         assert_eq!((generous.height, generous.fps), (1440, 60));
-        let discord = plan(&clip, 20_000_000, CompressCodec::H264, false, None, 60.0)?;
+        let discord = plan(
+            &clip,
+            20_000_000,
+            CompressCodec::H264,
+            false,
+            None,
+            None,
+            60.0,
+        )?;
         assert_eq!(discord.height, 720, "{discord:?}");
-        let long = plan(&clip, 20_000_000, CompressCodec::H264, false, None, 300.0)?;
+        let long = plan(
+            &clip,
+            20_000_000,
+            CompressCodec::H264,
+            false,
+            None,
+            None,
+            300.0,
+        )?;
         assert!(long.fps == 30 && long.height <= 720, "{long:?}");
-        let tiny = plan(&clip, 20_000_000, CompressCodec::H264, false, None, 900.0)?;
+        let tiny = plan(
+            &clip,
+            20_000_000,
+            CompressCodec::H264,
+            false,
+            None,
+            None,
+            900.0,
+        )?;
         assert_eq!((tiny.height, tiny.fps), (480, 30), "{tiny:?}");
         Ok(())
     }
@@ -962,8 +1010,24 @@ mod tests {
     #[test]
     fn av1_keeps_more_pixels_for_the_same_size() -> Result<()> {
         let clip = source(2560, 1440, 60.0, 60.0, 300);
-        let h264 = plan(&clip, 50_000_000, CompressCodec::H264, false, None, 60.0)?;
-        let av1 = plan(&clip, 50_000_000, CompressCodec::Av1, false, None, 60.0)?;
+        let h264 = plan(
+            &clip,
+            50_000_000,
+            CompressCodec::H264,
+            false,
+            None,
+            None,
+            60.0,
+        )?;
+        let av1 = plan(
+            &clip,
+            50_000_000,
+            CompressCodec::Av1,
+            false,
+            None,
+            None,
+            60.0,
+        )?;
         assert!(
             av1.height * av1.fps >= h264.height * h264.fps,
             "{h264:?} {av1:?}"
@@ -974,8 +1038,35 @@ mod tests {
     #[test]
     fn keeping_every_track_spends_audio_on_each() -> Result<()> {
         let clip = source(1920, 1080, 60.0, 60.0, 300);
-        let one = plan(&clip, 50_000_000, CompressCodec::H264, false, None, 60.0)?;
-        let all = plan(&clip, 50_000_000, CompressCodec::H264, true, None, 60.0)?;
+        let one = plan(
+            &clip,
+            50_000_000,
+            CompressCodec::H264,
+            false,
+            None,
+            None,
+            60.0,
+        )?;
+        let loud = plan(
+            &clip,
+            50_000_000,
+            CompressCodec::H264,
+            false,
+            None,
+            Some(320),
+            60.0,
+        )?;
+        assert_eq!(loud.audio_kbps, 320);
+        assert_eq!(loud.video_kbps + 320, one.video_kbps + one.audio_kbps);
+        let all = plan(
+            &clip,
+            50_000_000,
+            CompressCodec::H264,
+            true,
+            None,
+            None,
+            60.0,
+        )?;
         assert_eq!(all.audio_tracks, 3);
         assert!(all.video_kbps < one.video_kbps);
         Ok(())
@@ -985,7 +1076,15 @@ mod tests {
     fn many_tracks_lower_the_audio_bitrate_before_refusing() -> Result<()> {
         let mut clip = source(1280, 720, 30.0, 19.0, 15);
         clip.audio_tracks = (0..26).map(|index| format!("Piste {index}")).collect();
-        let plan = plan(&clip, 8_000_000, CompressCodec::H264, true, None, 19.0)?;
+        let plan = plan(
+            &clip,
+            8_000_000,
+            CompressCodec::H264,
+            true,
+            None,
+            None,
+            19.0,
+        )?;
         assert_eq!(plan.audio_tracks, 26);
         assert!(plan.audio_kbps < audio_kbps_for(budget_kbps(8_000_000, 19.0)));
         assert!(plan.estimated_bytes(19.0) <= 8_000_000, "{plan:?}");
@@ -995,7 +1094,15 @@ mod tests {
     #[test]
     fn a_target_too_small_for_the_length_says_the_minimum() {
         let clip = source(1920, 1080, 60.0, 3_600.0, 3_000);
-        let error = plan(&clip, 20_000_000, CompressCodec::H264, false, None, 3_600.0);
+        let error = plan(
+            &clip,
+            20_000_000,
+            CompressCodec::H264,
+            false,
+            None,
+            None,
+            3_600.0,
+        );
         assert!(
             matches!(error, Err(EngineError::TargetTooSmall { min_mb }) if min_mb > 20),
             "{error:?}"
@@ -1005,10 +1112,26 @@ mod tests {
     #[test]
     fn a_source_already_under_the_target_is_copied() -> Result<()> {
         let clip = source(1280, 720, 30.0, 10.0, 5);
-        let whole = plan(&clip, 500_000_000, CompressCodec::H264, false, None, 10.0)?;
+        let whole = plan(
+            &clip,
+            500_000_000,
+            CompressCodec::H264,
+            false,
+            None,
+            None,
+            10.0,
+        )?;
         assert_eq!(whole.copy_bytes, Some(5_000_000));
         assert_eq!(whole.estimated_bytes(10.0), 5_000_000);
-        let part = plan(&clip, 500_000_000, CompressCodec::H264, false, None, 5.0)?;
+        let part = plan(
+            &clip,
+            500_000_000,
+            CompressCodec::H264,
+            false,
+            None,
+            None,
+            5.0,
+        )?;
         assert_eq!(part.copy_bytes, None);
         assert!(part.video_kbps <= 4_000, "{part:?}");
         Ok(())
@@ -1030,6 +1153,7 @@ mod tests {
             CompressCodec::H264,
             false,
             None,
+            None,
             info.duration_secs,
         )?;
         assert!(plan.copy_bytes.is_some());
@@ -1040,6 +1164,7 @@ mod tests {
             codec: CompressCodec::H264,
             all_tracks: false,
             audio: None,
+            audio_kbps: None,
             start_secs: 0.0,
             end_secs: None,
             plan,
@@ -1136,6 +1261,7 @@ mod tests {
             CompressCodec::Av1,
             false,
             None,
+            None,
             info.duration_secs,
         )?;
         let request = CompressRequest {
@@ -1145,6 +1271,7 @@ mod tests {
             codec: CompressCodec::Av1,
             all_tracks: false,
             audio: None,
+            audio_kbps: None,
             start_secs: 0.0,
             end_secs: None,
             plan,
@@ -1187,6 +1314,7 @@ mod tests {
             codec: CompressCodec::Av1,
             all_tracks: true,
             audio: None,
+            audio_kbps: None,
             start_secs: 0.0,
             end_secs: None,
             plan: plan(
@@ -1194,6 +1322,7 @@ mod tests {
                 500_000,
                 CompressCodec::Av1,
                 true,
+                None,
                 None,
                 info.duration_secs,
             )?,

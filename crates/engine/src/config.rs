@@ -208,6 +208,8 @@ impl VideoSettings {
 }
 
 pub const SYNC_OFFSET_RANGE_MS: std::ops::RangeInclusive<i32> = -1_000..=1_000;
+pub const DEFAULT_AUDIO_KBPS: u32 = 192;
+pub const AUDIO_KBPS_RANGE: std::ops::RangeInclusive<u32> = 64..=320;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AppTrack {
@@ -240,6 +242,7 @@ impl Default for DefaultNames {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AudioSettings {
+    pub bitrate_kbps: u32,
     pub record_full_mix: bool,
     pub full_mix_label: Option<String>,
     pub output_device_id: Option<String>,
@@ -264,6 +267,7 @@ pub struct AudioSettings {
 impl Default for AudioSettings {
     fn default() -> Self {
         Self {
+            bitrate_kbps: DEFAULT_AUDIO_KBPS,
             record_full_mix: true,
             full_mix_label: None,
             output_device_id: None,
@@ -340,6 +344,11 @@ impl AudioSettings {
                     track.exe_name
                 )));
             }
+        }
+        if !AUDIO_KBPS_RANGE.contains(&self.bitrate_kbps) {
+            return Err(EngineError::InvalidConfig(
+                "le débit audio doit être entre 64 et 320 kb/s".into(),
+            ));
         }
         if !(-20.0..=20.0).contains(&self.microphone_gain_db) {
             return Err(EngineError::InvalidConfig(
@@ -727,6 +736,16 @@ mod tests {
         assert_eq!(json["game_label"], "Partie");
         assert_eq!(audio.full_mix_title(), "Full mix");
         assert_eq!(audio.desktop_name(), "Bureau");
+    }
+
+    #[test]
+    fn audio_bitrate_stays_in_its_range() {
+        let mut cfg = EngineConfig::default();
+        assert_eq!(cfg.audio.bitrate_kbps, 192);
+        for (kbps, valid) in [(63, false), (64, true), (320, true), (321, false)] {
+            cfg.audio.bitrate_kbps = kbps;
+            assert_eq!(cfg.validate().is_ok(), valid, "{kbps}");
+        }
     }
 
     #[test]

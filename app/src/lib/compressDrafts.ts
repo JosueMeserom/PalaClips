@@ -25,6 +25,7 @@ export interface CompressOptions {
   freeMb: number;
   codec: CompressCodec;
   allTracks: boolean;
+  audioKbps: number | null;
 }
 
 export interface Draft {
@@ -54,7 +55,7 @@ interface State {
 }
 
 let state: State = {
-  options: { preset: "discord", freeMb: 100, codec: "h264", allTracks: false },
+  options: { preset: "discord", freeMb: 100, codec: "h264", allTracks: false, audioKbps: null },
   drafts: [],
 };
 let nextKey = 1;
@@ -97,6 +98,7 @@ export function planInput(draft: Draft, options: CompressOptions) {
     codec: options.codec,
     all_tracks: options.allTracks,
     audio: (options.allTracks ? draft.mix?.all : draft.mix?.single) ?? null,
+    audio_kbps: options.audioKbps,
     start_secs: draft.startSecs,
     end_secs: draft.endSecs,
   };

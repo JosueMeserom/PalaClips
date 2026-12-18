@@ -441,6 +441,7 @@ export interface CompressPlanInput {
   codec: CompressCodec;
   all_tracks: boolean;
   audio: CompressAudio | null;
+  audio_kbps: number | null;
   start_secs: number;
   end_secs: number | null;
 }
@@ -652,6 +653,7 @@ export interface EngineConfig {
     gpu_priority: GpuPriority;
   };
   audio: {
+    bitrate_kbps: number;
     record_full_mix: boolean;
     full_mix_label: string | null;
     output_device_id: string | null;

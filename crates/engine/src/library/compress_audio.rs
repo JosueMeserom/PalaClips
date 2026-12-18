@@ -155,6 +155,7 @@ mod file_tests {
             CompressCodec::Av1,
             all_tracks,
             Some(&audio),
+            None,
             info.duration_secs,
         )?;
         let request = CompressRequest {
@@ -164,6 +165,7 @@ mod file_tests {
             codec: CompressCodec::Av1,
             all_tracks,
             audio: Some(audio),
+            audio_kbps: None,
             start_secs: 0.0,
             end_secs: None,
             plan,

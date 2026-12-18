@@ -10,6 +10,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   avertit que la touche n'arrive alors plus au jeu (APP-05).
 - Interface et installateur en espagnol ; c'est la langue par défaut sur un Windows en espagnol
   (APP-08).
+- Débit audio réglable de 64 à 320 kb/s par piste : Audio pour le replay et les enregistrements,
+  Compression pour les fichiers compressés, qui restent en automatique par défaut (AUD-12).
 
 ## [1.5.2] - 2026-12-18
 

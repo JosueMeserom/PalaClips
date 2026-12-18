@@ -5,6 +5,7 @@ use anyhow::Result;
 use palaclips_engine::audio::{AudioSource, AudioTrack, Mixdown};
 use palaclips_engine::capture::VideoCapture;
 use palaclips_engine::clock::Hns;
+use palaclips_engine::config::DEFAULT_AUDIO_KBPS;
 use palaclips_engine::encode::{create_device, pick_encoder, video_encoders};
 use palaclips_engine::foreground::CurrentGame;
 use windows::Win32::System::Memory::{
@@ -186,7 +187,15 @@ pub fn probe_memory(args: &ProbeMemoryArgs) -> Result<()> {
     let mut drains = Vec::new();
     for (index, source) in sources.into_iter().enumerate() {
         let title = source.label();
-        let track = AudioTrack::start(index, source, title, origin, Hns::ZERO, Mixdown::None)?;
+        let track = AudioTrack::start(
+            index,
+            source,
+            title,
+            origin,
+            Hns::ZERO,
+            Mixdown::None,
+            DEFAULT_AUDIO_KBPS,
+        )?;
         let packets = track.packets().clone();
         drains.push(std::thread::spawn(move || while packets.recv().is_ok() {}));
         tracks.push(track);

@@ -373,6 +373,7 @@ pub fn estimate_replay(config: &EngineConfig) -> Result<ReplayEstimate> {
     let size = output_size(Size::new(width, height), config.video.resolution);
     let video_kbps = config.video.bitrate_kbps_for(size.width, size.height);
     let audio_tracks = audio_sources(config).len();
+    let audio_kbps = config.audio.bitrate_kbps;
     Ok(ReplayEstimate {
         source_width: width,
         source_height: height,
@@ -380,8 +381,8 @@ pub fn estimate_replay(config: &EngineConfig) -> Result<ReplayEstimate> {
         height: size.height,
         video_kbps,
         audio_tracks,
-        bytes: estimate_buffer_bytes(video_kbps, audio_tracks, ring_window(config)),
-        file_bytes_per_minute: estimate_file_bytes(video_kbps, audio_tracks, 60.0),
+        bytes: estimate_buffer_bytes(video_kbps, audio_kbps, audio_tracks, ring_window(config)),
+        file_bytes_per_minute: estimate_file_bytes(video_kbps, audio_kbps, audio_tracks, 60.0),
     })
 }
 
@@ -1031,6 +1032,7 @@ impl Pipeline {
                     video.origin,
                     Hns::from_millis(offset_ms.into()),
                     mixdown,
+                    config.audio.bitrate_kbps,
                 )
             })
             .collect::<Result<Vec<_>>>()?;

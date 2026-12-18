@@ -74,6 +74,7 @@
     "ms": "{value} ms",
     "db": "{value} dB",
     "mbps": "{value} Mb/s",
+    "kbps": "{value} kb/s",
     "seconds": "{value} s",
     "minutes": "{value} min",
     "minutesSeconds": "{minutes} min {seconds} s",
@@ -398,6 +399,8 @@
       "noWindows": "Aucune fenêtre ouverte."
     },
     "audio": {
+      "bitrate": "Débit audio",
+      "bitrateHelp": "Pour chaque piste. Plus il est élevé, meilleur est le son et plus le clip est lourd.",
       "nameTaken": "« {name} » est déjà le nom d'une autre piste.",
       "trackName": "Nom de la piste {name}",
       "offsetOf": "Décalage de {name} en millisecondes",
@@ -794,6 +797,8 @@
     "presetLabel": "{size} Mo · {name}",
     "codec": "Codec",
     "av1Warning": "AV1 : souvent illisible sur téléphone dans Discord.",
+    "audioBitrate": "Débit audio, par piste",
+    "audioAuto": "Automatique",
     "allTracks": "Garder toutes les pistes",
     "allTracksHelp": "Discord ne lit que la piste 1.",
     "drop": "Dépose des vidéos ici",

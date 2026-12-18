@@ -84,8 +84,10 @@ impl AudioTrack {
         origin: Hns,
         sync_offset: Hns,
         mixdown: Mixdown,
+        bitrate_kbps: u32,
     ) -> Result<Self> {
-        let encoder = AacEncoder::open(SAMPLE_RATE, CHANNELS)?;
+        let encoder =
+            AacEncoder::open_with_bitrate(SAMPLE_RATE, CHANNELS, i64::from(bitrate_kbps) * 1_000)?;
         let title = title.into();
         let stream = AudioStream {
             codec_parameters: encoder.codec_parameters(),
