@@ -4,6 +4,7 @@ mod d3d11;
 mod hdr;
 mod log;
 mod mf;
+mod packet;
 mod readback;
 pub mod threads;
 mod thumbnail;
