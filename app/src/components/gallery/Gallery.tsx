@@ -1,7 +1,7 @@
 import { Search, Star } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DraftRequest } from "../../lib/compressDrafts.ts";
-import { type ClipRequest, playerExit } from "../../lib/destination.ts";
+import { type ClipRequest, type View, playerExit } from "../../lib/destination.ts";
 import { type Period, clipTitle, sinceOf } from "../../lib/gallery.ts";
 import { errorText, t as translate, useT } from "../../lib/i18n.ts";
 import { useLibraryChanges } from "../../lib/library.ts";
@@ -19,8 +19,7 @@ import {
   setClipFavorite,
   trashClip,
 } from "../../lib/ipc.ts";
-import type { View } from "../Rail.tsx";
-import { Segmented, Select } from "../settings/Settings.tsx";
+import { Segmented, Select } from "../settings/controls.tsx";
 import type { ClipAction } from "./ClipCard.tsx";
 import { ClipGrid } from "./ClipGrid.tsx";
 import { Player } from "./Player.tsx";

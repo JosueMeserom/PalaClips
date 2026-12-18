@@ -82,6 +82,7 @@ fn set(api: &ICodecAPI, name: &str, key: &GUID, value: u32) {
     );
 }
 
+#[expect(clippy::too_many_lines)]
 pub fn probe_mf(args: &ProbeMfArgs) -> Result<()> {
     let start = private_mb();
     // SAFETY: plain COM and Media Foundation initialisation for this thread and process.

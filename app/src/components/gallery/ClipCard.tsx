@@ -9,7 +9,7 @@ import { type TrackLabels, kindOfTitle, trackColor } from "../../lib/tracks.ts";
 
 export type ClipAction = "open" | "favorite" | "rename" | "copy" | "compress" | "reveal" | "trash";
 
-export const CARD_SHORTCUTS = "Enter F F2 Delete Control+C Shift+F10";
+const CARD_SHORTCUTS = "Enter F F2 Delete Control+C Shift+F10";
 const FAVORITE_KEY = "F";
 
 function NameEditor({

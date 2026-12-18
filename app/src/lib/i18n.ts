@@ -48,7 +48,7 @@ function lookup(key: string): unknown {
     );
 }
 
-export function isLocalized(value: unknown): value is Localized {
+function isLocalized(value: unknown): value is Localized {
   return typeof value === "object" && value !== null && typeof (value as Localized).code === "string";
 }
 

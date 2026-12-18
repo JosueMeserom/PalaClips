@@ -99,6 +99,7 @@ pub fn probe_exclusion(
     Ok(())
 }
 
+#[expect(clippy::too_many_lines)]
 fn run_capture(
     capture: Capture,
     device: Option<&str>,

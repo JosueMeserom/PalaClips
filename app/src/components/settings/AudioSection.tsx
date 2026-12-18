@@ -20,7 +20,7 @@ import { chosenName, trackColor, trackTitle } from "../../lib/tracks.ts";
 import { MeterBar, useTrackMeter } from "../MeterBar.tsx";
 import { AppGlyph } from "./AppGlyph.tsx";
 import { CalibrationPanel } from "./CalibrationPanel.tsx";
-import { NumberField, Select, Switch } from "./Settings.tsx";
+import { NumberField, Select, Switch } from "./controls.tsx";
 import { ConfigFooter, LoadError, useConfigDraft } from "./configDraft.tsx";
 
 const CALM_APP_TRACKS = 12;

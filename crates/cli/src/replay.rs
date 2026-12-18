@@ -192,6 +192,7 @@ impl ReplayArgs {
     }
 }
 
+#[expect(clippy::too_many_lines)]
 pub fn run_replay(args: &ReplayArgs) -> Result<()> {
     let mut config = args.config()?;
     let engine = Engine::start(config.clone())?;
