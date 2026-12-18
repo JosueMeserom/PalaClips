@@ -1110,7 +1110,7 @@ fn run_capture(
     args: &CaptureArgs,
     audio: Vec<(palaclips_engine::audio::AudioSource, i32)>,
 ) -> Result<()> {
-    use palaclips_engine::audio::{AudioTrack, Mixdown, SAMPLE_RATE};
+    use palaclips_engine::audio::{AudioTrack, Mixdown, SAMPLE_RATE, TrackTiming};
     use palaclips_engine::capture::VideoCapture;
     use palaclips_engine::clock::{HNS_PER_SECOND, Hns};
     use palaclips_engine::encode::{pick_encoder, video_encoders};
@@ -1170,8 +1170,10 @@ fn run_capture(
                 index,
                 source,
                 title,
-                stream.origin,
-                Hns::from_millis(offset_ms.into()),
+                TrackTiming {
+                    origin: stream.origin,
+                    sync_offset: Hns::from_millis(offset_ms.into()),
+                },
                 Mixdown::None,
                 DEFAULT_AUDIO_KBPS,
             )

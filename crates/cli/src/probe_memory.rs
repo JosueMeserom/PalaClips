@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use anyhow::Result;
-use palaclips_engine::audio::{AudioSource, AudioTrack, Mixdown};
+use palaclips_engine::audio::{AudioSource, AudioTrack, Mixdown, TrackTiming};
 use palaclips_engine::capture::VideoCapture;
 use palaclips_engine::clock::Hns;
 use palaclips_engine::config::DEFAULT_AUDIO_KBPS;
@@ -191,8 +191,10 @@ pub fn probe_memory(args: &ProbeMemoryArgs) -> Result<()> {
             index,
             source,
             title,
-            origin,
-            Hns::ZERO,
+            TrackTiming {
+                origin,
+                sync_offset: Hns::ZERO,
+            },
             Mixdown::None,
             DEFAULT_AUDIO_KBPS,
         )?;

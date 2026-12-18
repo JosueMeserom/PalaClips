@@ -7,7 +7,7 @@ mod track;
 pub use filler::{FillStats, GapFiller};
 pub use meter::PeakMeter;
 pub use mixdown::{MixBus, Mixdown, mix_lag_ms};
-pub use track::{AudioStream, AudioTrack, AudioTrackStats};
+pub use track::{AudioStream, AudioTrack, AudioTrackStats, TrackTiming};
 
 use crate::events::TrackKind;
 use crate::foreground::CurrentGame;

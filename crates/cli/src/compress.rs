@@ -6,8 +6,8 @@ use anyhow::Result;
 use clap::{Args, ValueEnum};
 use palaclips_engine::encode::video_encoders;
 use palaclips_engine::library::{
-    AudioSelection, CompressCodec, CompressRequest, compress, compressed_name, plan_compression,
-    probe_source,
+    AudioPlan, AudioSelection, CompressCodec, CompressRequest, compress, compressed_name,
+    plan_compression, probe_source,
 };
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -76,9 +76,11 @@ pub fn run(args: &CompressArgs) -> Result<()> {
         &source,
         target,
         codec,
-        args.all_tracks,
-        audio.as_ref(),
-        None,
+        AudioPlan {
+            all_tracks: args.all_tracks,
+            selection: audio.as_ref(),
+            kbps: None,
+        },
         duration,
     )?;
     println!(

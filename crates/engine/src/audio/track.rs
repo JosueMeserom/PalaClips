@@ -58,6 +58,13 @@ pub struct AudioTrackStats {
     pub silent_alerts: u64,
 }
 
+/// When a track starts on the recording's clock, and how far it is shifted.
+#[derive(Debug, Clone, Copy)]
+pub struct TrackTiming {
+    pub origin: Hns,
+    pub sync_offset: Hns,
+}
+
 pub struct AudioTrack {
     stream: AudioStream,
     packets: Receiver<AVPacket>,
@@ -81,8 +88,10 @@ impl AudioTrack {
         index: usize,
         source: AudioSource,
         title: impl Into<String>,
-        origin: Hns,
-        sync_offset: Hns,
+        TrackTiming {
+            origin,
+            sync_offset,
+        }: TrackTiming,
         mixdown: Mixdown,
         bitrate_kbps: u32,
     ) -> Result<Self> {

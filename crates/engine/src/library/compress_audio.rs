@@ -114,7 +114,7 @@ mod file_tests {
     use crate::encode::EncoderInfo;
     use crate::error::Result;
     use crate::library::compress::{
-        CompressCodec, CompressRequest, SourceInfo, compress, plan, probe_source,
+        AudioPlan, CompressCodec, CompressRequest, SourceInfo, compress, plan, probe_source,
     };
     use crate::library::export::{decoder, file_tests::write_source, frames, interleaved};
     use crate::library::media::open_input;
@@ -153,9 +153,11 @@ mod file_tests {
             &info,
             target,
             CompressCodec::Av1,
-            all_tracks,
-            Some(&audio),
-            None,
+            AudioPlan {
+                all_tracks,
+                selection: Some(&audio),
+                kbps: None,
+            },
             info.duration_secs,
         )?;
         let request = CompressRequest {

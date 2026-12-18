@@ -5,8 +5,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use palaclips_engine::events::Localized;
 use palaclips_engine::library::{
-    AudioSelection, CompressCodec, CompressPlan, CompressRequest, Quality, SourceInfo, compress,
-    compressed_name, copy_file_to_clipboard, plan_compression, probe_source,
+    AudioPlan, AudioSelection, CompressCodec, CompressPlan, CompressRequest, Quality, SourceInfo,
+    compress, compressed_name, copy_file_to_clipboard, plan_compression, probe_source,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager};
@@ -123,9 +123,11 @@ pub fn plan(input: &PlanInput) -> Result<PlanView, Localized> {
         &source,
         input.target_bytes,
         input.codec,
-        input.all_tracks,
-        input.audio.as_ref(),
-        input.audio_kbps,
+        AudioPlan {
+            all_tracks: input.all_tracks,
+            selection: input.audio.as_ref(),
+            kbps: input.audio_kbps,
+        },
         duration_secs,
     )?;
     Ok(view(plan, input.codec, duration_secs))

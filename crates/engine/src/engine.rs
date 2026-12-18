@@ -9,7 +9,9 @@ use rsmpeg::avcodec::AVPacket;
 use rsmpeg::avutil::AVRational;
 use rsmpeg::ffi::AV_PKT_FLAG_KEY;
 
-use crate::audio::{AudioSource, AudioTrack, MixBus, Mixdown, PeakMeter, SAMPLE_RATE, mix_lag_ms};
+use crate::audio::{
+    AudioSource, AudioTrack, MixBus, Mixdown, PeakMeter, SAMPLE_RATE, TrackTiming, mix_lag_ms,
+};
 use crate::calibrate::{
     Calibration, EMIT_SECONDS, TrackMeasurement, calibration_config, emit_flashes, measure_tracks,
     proposals, read_signals,
@@ -1029,8 +1031,10 @@ impl Pipeline {
                     index,
                     source,
                     title,
-                    video.origin,
-                    Hns::from_millis(offset_ms.into()),
+                    TrackTiming {
+                        origin: video.origin,
+                        sync_offset: Hns::from_millis(offset_ms.into()),
+                    },
                     mixdown,
                     config.audio.bitrate_kbps,
                 )
