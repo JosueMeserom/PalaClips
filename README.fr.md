@@ -256,7 +256,7 @@ Les signalements de bugs et les idées sont les bienvenus dans les
 diagnostic. Les pull requests visent la branche `dev` et suivent les
 [Conventional Commits](https://www.conventionalcommits.org/fr/v1.0.0/). Avant d'en ouvrir une,
 lance `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`,
-`cargo test --workspace`, puis `npm run build` et `npm test` dans `app/`.
+`cargo test --workspace`, puis `npm run verify:fast`, `npm run build` et `npm test` dans `app/`.
 
 ## Licence
 

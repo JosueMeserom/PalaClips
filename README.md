@@ -238,7 +238,7 @@ Bug reports and ideas are welcome in the
 Pull requests target the `dev` branch and use
 [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/). Before opening one,
 run `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`,
-`cargo test --workspace`, then `npm run build` and `npm test` in `app/`.
+`cargo test --workspace`, then `npm run verify:fast`, `npm run build` and `npm test` in `app/`.
 
 ## License
 
