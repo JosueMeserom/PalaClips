@@ -72,16 +72,16 @@ pub struct CompressInput {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ProbeView {
-    source: SourceInfo,
-    thumbnail: Option<String>,
+    pub source: SourceInfo,
+    pub thumbnail: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct PlanView {
-    plan: CompressPlan,
-    quality: Quality,
-    estimated_bytes: u64,
-    duration_secs: f64,
+    pub plan: CompressPlan,
+    pub quality: Quality,
+    pub estimated_bytes: u64,
+    pub duration_secs: f64,
 }
 
 #[derive(Debug, Default)]

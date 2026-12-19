@@ -1,3 +1,4 @@
+pub mod drafts;
 pub mod format;
 pub mod gallery;
 pub mod mix;
