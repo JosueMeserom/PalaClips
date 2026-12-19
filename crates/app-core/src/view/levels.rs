@@ -1,8 +1,7 @@
 use std::time::{Duration, Instant};
 
-use crate::view::format::decibels;
+use crate::view::format::{SILENT_DB, decibels};
 
-const FLOOR_DB: f64 = -60.0;
 const RELEASE_DB_PER_S: f64 = 26.0;
 const HOLD: Duration = Duration::from_millis(1200);
 const HOLD_FALL_DB_PER_S: f64 = 14.0;
@@ -70,7 +69,7 @@ impl Meter {
 
 fn position(db: f64) -> f64 {
     if db.is_finite() {
-        (db.clamp(FLOOR_DB, 0.0) - FLOOR_DB) / -FLOOR_DB
+        (db.clamp(SILENT_DB, 0.0) - SILENT_DB) / -SILENT_DB
     } else {
         0.0
     }

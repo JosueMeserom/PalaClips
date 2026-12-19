@@ -157,9 +157,11 @@ pub fn neighbour(rows: &[GridRow], index: usize, step: Step) -> usize {
 #[cfg(test)]
 mod tests {
     use palaclips_engine::library::ClipKind;
+    use palaclips_engine::paths;
     use serde_json::Value;
 
     use super::*;
+    use crate::testing::Scratch;
 
     const HOUR_MS: u64 = 3_600_000;
     const NOON_AFTER_SPRING_CHANGE: u64 = 1_774_778_400_000;
@@ -248,6 +250,23 @@ mod tests {
             title("", "_2026-12-19_14-05-09"),
             text(Language::Fr, "clips.fallbackName")
         );
+    }
+
+    #[test]
+    fn the_names_given_by_the_engine_are_automatic() {
+        let dir = Scratch::new("automatic-names");
+        let stamp = paths::local_timestamp();
+        std::fs::create_dir(dir.join("A_B")).expect("folder");
+        for _ in 0..2 {
+            for path in [
+                paths::replay_clip_path(&dir, "A_B", &stamp),
+                paths::recording_path(&dir, "A_B", &stamp),
+            ] {
+                std::fs::write(&path, b"").expect("clip");
+                let name = path.file_stem().expect("stem").to_string_lossy();
+                assert!(auto_named(&clip("A_B", &name, 0)), "{name}");
+            }
+        }
     }
 
     #[test]

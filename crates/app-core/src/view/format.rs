@@ -5,7 +5,7 @@ const KIB: f64 = 1024.0;
 const MIB: f64 = KIB * 1024.0;
 const GIB: f64 = MIB * 1024.0;
 const TIB: f64 = GIB * 1024.0;
-const SILENT_DB: f64 = -60.0;
+pub(crate) const SILENT_DB: f64 = -60.0;
 const MINUS_INFINITY: &str = "\u{2212}\u{221e}";
 
 const MONTHS_FR: [&str; 12] = [

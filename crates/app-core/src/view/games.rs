@@ -12,10 +12,10 @@ pub enum GameRole {
 }
 
 pub fn role_of(games: &GameSettings, exe: &str) -> Option<GameRole> {
-    if lists(&games.always, exe) {
+    if games.is_always(exe) {
         Some(GameRole::Always)
     } else {
-        lists(&games.ignored, exe).then_some(GameRole::Ignored)
+        games.is_ignored(exe).then_some(GameRole::Ignored)
     }
 }
 
@@ -34,10 +34,6 @@ pub fn with_role(games: &GameSettings, exe: &str, role: Option<GameRole>) -> Gam
     list.push(exe.to_owned());
     list.sort_by_key(|listed| listed.to_lowercase());
     next
-}
-
-fn lists(list: &[String], exe: &str) -> bool {
-    list.iter().any(|listed| same_exe(listed, exe))
 }
 
 fn same_exe(a: &str, b: &str) -> bool {
