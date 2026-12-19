@@ -446,6 +446,7 @@ impl Library {
         let thumbnail = shown.then(|| key(&thumbnail));
         let tracks = serde_json::to_string(&info.tracks)
             .map_err(|error| EngineError::Library(error.to_string()))?;
+        let change = self.conn.unchecked_transaction().map_err(db_error)?;
         self.conn
             .execute(
                 "INSERT INTO clips (path, name, game, kind, modified_ms, size_bytes, duration_secs, tracks, thumbnail, fps)
@@ -467,6 +468,7 @@ impl Library {
             )
             .map_err(db_error)?;
         self.restore(&file.path)?;
+        change.commit().map_err(db_error)?;
         Ok(true)
     }
 
@@ -482,6 +484,7 @@ impl Library {
     }
 
     fn set_aside(&self, path: &Path) -> Result<bool> {
+        let change = self.conn.unchecked_transaction().map_err(db_error)?;
         self.conn
             .execute(
                 "INSERT OR REPLACE INTO missing_clips (path, favorite, mix)
@@ -490,7 +493,9 @@ impl Library {
                 params![key(path)],
             )
             .map_err(db_error)?;
-        self.forget(path)
+        let forgotten = self.forget(path)?;
+        change.commit().map_err(db_error)?;
+        Ok(forgotten)
     }
 
     fn drop_set_aside(&self, path: &Path) -> Result<()> {
@@ -631,6 +636,7 @@ impl Library {
         let old = paths::thumbnail_in(&self.thumbnails, path);
         let new = paths::thumbnail_in(&self.thumbnails, &renamed);
         let thumbnail = std::fs::rename(&old, &new).ok().map(|()| key(&new));
+        let change = self.conn.unchecked_transaction().map_err(db_error)?;
         self.conn
             .execute(
                 "UPDATE clips SET path = ?2, name = ?3, kind = ?4, thumbnail = ?5 WHERE path = ?1",
@@ -644,6 +650,7 @@ impl Library {
             )
             .map_err(db_error)?;
         self.drop_set_aside(&renamed)?;
+        change.commit().map_err(db_error)?;
         Ok(renamed)
     }
 
@@ -962,6 +969,35 @@ mod tests {
         write_clip(&clip, 2, 1);
         library.sync().expect("sync a changed clip");
         assert!(!library.favorite(&clip).expect("favorite"));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_return_cut_halfway_does_not_lose_the_favorite() {
+        let dir = scratch("return-cut");
+        let clip = dir.join("clips").join("Jeu").join("Jeu_a.mp4");
+        write_clip(&clip, 1, 1);
+        let mut library = library(&dir);
+        library.sync().expect("sync");
+        library.set_favorite(&clip, true).expect("favorite");
+        let away = dir.join("away.mp4");
+        std::fs::rename(&clip, &away).expect("move away");
+        library.sync().expect("sync without the clip");
+
+        std::fs::rename(&away, &clip).expect("move back");
+        library
+            .conn
+            .execute_batch(
+                "CREATE TRIGGER cut BEFORE UPDATE ON clips BEGIN SELECT RAISE(ABORT, 'cut'); END;",
+            )
+            .expect("trigger");
+        assert!(library.sync().is_err());
+        library
+            .conn
+            .execute_batch("DROP TRIGGER cut;")
+            .expect("drop");
+        library.sync().expect("sync again");
+        assert!(library.favorite(&clip).expect("favorite"));
         std::fs::remove_dir_all(&dir).ok();
     }
 
