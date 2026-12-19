@@ -26,7 +26,6 @@ pub enum Item {
 pub struct VideoStream {
     pub parameters: AVCodecParameters,
     pub time_base: AVRational,
-    pub frame_rate: AVRational,
 }
 
 struct Track {
@@ -67,7 +66,6 @@ impl Reader {
                         VideoStream {
                             parameters: parameters.clone(),
                             time_base: stream.time_base,
-                            frame_rate: stream.avg_frame_rate,
                         },
                     ));
                 }
@@ -170,7 +168,7 @@ mod tests {
 
     use super::*;
     use crate::library::write_source;
-    use crate::player::Voices;
+    use crate::player::voices::Voices;
 
     fn clip(name: &str, length: i32) -> PathBuf {
         let dir = std::env::temp_dir()

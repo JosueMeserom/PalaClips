@@ -5,12 +5,14 @@ use rsmpeg::avutil::AVFrame;
 use rsmpeg::ffi;
 use windows::Win32::Graphics::Direct3D11::ID3D11Device;
 
+use super::images::AHEAD;
 use super::reader::VideoStream;
 use crate::encode::hw_device_context;
 use crate::error::{EngineError, Result};
 use crate::library::{frames, seconds};
 
 const SOFTWARE_THREADS: usize = 8;
+const KEPT_IMAGES: c_int = AHEAD as c_int + 4;
 
 pub struct VideoDecoder {
     stream: VideoStream,
@@ -118,6 +120,8 @@ fn hardware_context(stream: &VideoStream, device: &ID3D11Device) -> Result<AVCod
     let mut context = context_for(stream, true)?;
     context.set_hw_device_ctx(hw_device_context(device)?);
     context.set_get_format(Some(prefer_d3d11));
+    // SAFETY: the context is not open yet, its pool of surfaces may still be enlarged.
+    unsafe { (*context.as_mut_ptr()).extra_hw_frames = KEPT_IMAGES };
     context.open(None).map_err(failure)?;
     Ok(context)
 }
@@ -176,7 +180,6 @@ mod tests {
         let stream = VideoStream {
             parameters: context.extract_codecpar(),
             time_base: context.time_base,
-            frame_rate: ra(30, 1),
         };
         (stream, packets)
     }

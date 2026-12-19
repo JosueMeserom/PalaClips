@@ -1,9 +1,15 @@
+mod control;
 mod decoder;
+mod feed;
+mod images;
+mod output;
 mod painter;
+mod picture;
 mod reader;
+mod screen;
+mod sound;
+mod state;
 mod voices;
 
-pub use decoder::VideoDecoder;
-pub use painter::{Painter, has_video_processor};
-pub use reader::{Item, Reader, VideoStream};
-pub use voices::Voices;
+pub use control::Player;
+pub use state::Event;
