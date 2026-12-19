@@ -15,20 +15,35 @@ pub struct TauriShell(pub tauri::AppHandle);
 
 impl TauriShell {
     fn send(&self, name: &str, payload: impl Serialize + Clone) {
-        self.0.emit(name, payload).ok();
+        if let Err(error) = self.0.emit(name, payload) {
+            tracing::warn!(%error, name, "événement non transmis à l'interface");
+        }
+    }
+}
+
+fn event_name(event: &AppEvent) -> &'static str {
+    match event {
+        AppEvent::Engine(_) => "engine-event",
+        AppEvent::ConfigChanged(_) => "config-changed",
+        AppEvent::HotkeysChanged => "hotkeys-changed",
+        AppEvent::LibraryChanged(_) => "library-changed",
+        AppEvent::CompressChanged(_) => "compress-changed",
+        AppEvent::ExportProgress(_) => "export-progress",
+        AppEvent::ExportFinished(_) => "export-finished",
     }
 }
 
 impl Shell for TauriShell {
     fn emit(&self, event: &AppEvent) {
+        let name = event_name(event);
         match event {
-            AppEvent::Engine(event) => self.send("engine-event", event),
-            AppEvent::ConfigChanged(config) => self.send("config-changed", config),
-            AppEvent::HotkeysChanged => self.send("hotkeys-changed", ()),
-            AppEvent::LibraryChanged(change) => self.send("library-changed", change),
-            AppEvent::CompressChanged(job) => self.send("compress-changed", job),
-            AppEvent::ExportProgress(progress) => self.send("export-progress", progress),
-            AppEvent::ExportFinished(finished) => self.send("export-finished", finished),
+            AppEvent::Engine(event) => self.send(name, event),
+            AppEvent::ConfigChanged(config) => self.send(name, config),
+            AppEvent::HotkeysChanged => self.send(name, ()),
+            AppEvent::LibraryChanged(change) => self.send(name, change),
+            AppEvent::CompressChanged(job) => self.send(name, job),
+            AppEvent::ExportProgress(progress) => self.send(name, progress),
+            AppEvent::ExportFinished(finished) => self.send(name, finished),
         }
     }
 
@@ -66,5 +81,43 @@ impl Shell for TauriShell {
         self.0.autolaunch().disable().map_err(|error| {
             Localized::new("autostart_not_disabled").with("detail", error.to_string())
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use palaclips_app_core::clips::LibraryChange;
+    use palaclips_app_core::export::{ExportFinished, ExportProgress};
+    use palaclips_engine::EngineConfig;
+    use palaclips_engine::events::{EngineEvent, EngineState};
+
+    use super::*;
+
+    #[test]
+    fn the_interface_listens_to_every_event_by_its_name() {
+        let listened = include_str!("../../src/lib/ipc.ts");
+        for event in [
+            AppEvent::Engine(EngineEvent::StateChanged {
+                state: EngineState::Idle,
+            }),
+            AppEvent::ConfigChanged(Box::new(EngineConfig::default())),
+            AppEvent::HotkeysChanged,
+            AppEvent::LibraryChanged(LibraryChange {
+                removed: Vec::new(),
+            }),
+            AppEvent::ExportProgress(ExportProgress {
+                id: 1,
+                progress: 0.5,
+            }),
+            AppEvent::ExportFinished(ExportFinished {
+                id: 1,
+                path: None,
+                error: None,
+            }),
+        ] {
+            let name = event_name(&event);
+            assert!(listened.contains(&format!("\"{name}\"")), "{name}");
+        }
+        assert!(listened.contains("\"compress-changed\""));
     }
 }
