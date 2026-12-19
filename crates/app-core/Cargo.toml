@@ -14,7 +14,7 @@ palaclips-engine.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
-url = "2.5"
+url.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = [
