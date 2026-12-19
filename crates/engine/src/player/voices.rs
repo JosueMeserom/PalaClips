@@ -5,10 +5,12 @@ pub const CHANNELS: usize = 2;
 
 const RAMP_SECS: f32 = 0.015;
 const SILENCE: f32 = 1e-4;
+const JITTER_FRAMES: u64 = 240;
 
 #[derive(Debug)]
 struct Voice {
     samples: VecDeque<f32>,
+    started: bool,
     gain: f32,
     target: f32,
 }
@@ -32,6 +34,7 @@ impl Voices {
             .iter()
             .map(|gain| Voice {
                 samples: VecDeque::new(),
+                started: false,
                 gain: *gain,
                 target: *gain,
             })
@@ -58,6 +61,7 @@ impl Voices {
         self.ended = false;
         for voice in &mut self.voices {
             voice.samples.clear();
+            voice.started = false;
             voice.gain = voice.target;
         }
     }
@@ -71,10 +75,16 @@ impl Voices {
             return;
         };
         let next = self.position + voice.frames() as i64;
+        let first = if voice.started && first.abs_diff(next) <= JITTER_FRAMES {
+            next
+        } else {
+            first
+        };
         let known = ((next - first).max(0) as usize * CHANNELS).min(samples.len());
         let gap = (first - next).max(0) as usize * CHANNELS;
         voice.samples.extend(std::iter::repeat_n(0.0, gap));
         voice.samples.extend(&samples[known..]);
+        voice.started |= known < samples.len();
     }
 
     pub fn buffered(&self) -> usize {
@@ -161,8 +171,20 @@ mod tests {
     fn a_hole_in_a_track_is_silent_and_keeps_the_rest_in_place() {
         let mut voices = Voices::new(&[1.0]);
         voices.push(0, 0, &[0.5; 2]);
-        voices.push(0, 2, &[0.25; 2]);
-        assert_eq!(played(&mut voices, 3), [0.5, 0.5, 0.0, 0.0, 0.25, 0.25]);
+        voices.push(0, 1_001, &[0.25; 2]);
+        let heard = played(&mut voices, 2_000);
+        assert_eq!(heard.len(), 1_002 * CHANNELS);
+        assert_eq!(heard[..4], [0.5, 0.5, 0.0, 0.0]);
+        assert_eq!(heard[2_000..], [0.0, 0.0, 0.25, 0.25]);
+    }
+
+    #[test]
+    fn a_rounded_timestamp_leaves_no_hole_between_two_packets() {
+        let mut voices = Voices::new(&[1.0]);
+        voices.push(0, 0, &[0.5; 4]);
+        voices.push(0, 3, &[0.5; 4]);
+        voices.push(0, 3, &[0.5; 4]);
+        assert_eq!(played(&mut voices, 10), [0.5; 12]);
     }
 
     #[test]
