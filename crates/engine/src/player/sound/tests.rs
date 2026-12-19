@@ -25,13 +25,14 @@ struct Log {
 struct Tape {
     log: Rc<RefCell<Log>>,
     written: usize,
+    played: usize,
 }
 
 impl Output for Tape {
     fn wait(&mut self) {}
 
     fn available(&mut self) -> Result<usize> {
-        Ok(if self.log.borrow().stuck { 0 } else { CHUNK })
+        Ok(CHUNK - (self.written - self.played))
     }
 
     fn write(&mut self, samples: &[f32]) -> Result<()> {
@@ -40,6 +41,9 @@ impl Output for Tape {
         }
         self.log.borrow_mut().heard.extend(samples);
         self.written += samples.len() / CHANNELS;
+        if !self.log.borrow().stuck {
+            self.played = self.written;
+        }
         Ok(())
     }
 
@@ -55,13 +59,13 @@ impl Output for Tape {
     }
 
     fn reset(&mut self) -> Result<()> {
-        self.written = 0;
+        (self.written, self.played) = (0, 0);
         Ok(())
     }
 
     fn heard(&mut self) -> Result<Heard> {
         Ok(Heard {
-            secs: secs_at(self.written as i64),
+            secs: secs_at(self.played as i64),
             at: Hns::now(),
         })
     }
@@ -79,6 +83,7 @@ impl Outputs for Tapes {
         Ok(Box::new(Tape {
             log: self.0.clone(),
             written: 0,
+            played: 0,
         }))
     }
 
@@ -118,6 +123,12 @@ fn steps(booth: &mut Booth<'_>, count: usize) {
     for _ in 0..count {
         assert!(booth.step());
     }
+}
+
+fn stall(booth: &mut Booth<'_>) {
+    steps(booth, 1);
+    std::thread::sleep(STALLED + Duration::from_millis(20));
+    steps(booth, 1);
 }
 
 #[test]
@@ -246,9 +257,7 @@ fn outputs_that_take_no_more_sound_end_in_silence() {
     steps(&mut booth, 1 + 3);
     log.borrow_mut().stuck = true;
     for opened in [2, 2] {
-        steps(&mut booth, 1);
-        std::thread::sleep(STALLED + Duration::from_millis(20));
-        steps(&mut booth, 1);
+        stall(&mut booth);
         assert_eq!(log.borrow().opened, opened);
     }
     assert!(matches!(events.try_recv(), Ok(Event::Audible(false))));
@@ -261,8 +270,58 @@ fn outputs_that_take_no_more_sound_end_in_silence() {
     assert_eq!(log.borrow().opened, 3);
     assert!(events.try_recv().is_err());
     log.borrow_mut().stuck = false;
+    booth.deck.output.reset().expect("reset");
     steps(&mut booth, 1);
     assert!(matches!(events.try_recv(), Ok(Event::Audible(true))));
+}
+
+#[test]
+fn an_output_lost_then_stuck_once_is_tried_again_later() {
+    let (shared, events) = playing(&[(1.0, numbered())]);
+    let log = Rc::new(RefCell::new(Log::default()));
+    let mut outputs = Tapes(log.clone());
+    let mut booth = Booth::new(&shared, &mut outputs);
+    steps(&mut booth, 1 + 3);
+    log.borrow_mut().unplugged = true;
+    steps(&mut booth, 1);
+    log.borrow_mut().unplugged = false;
+    log.borrow_mut().stuck = true;
+    stall(&mut booth);
+    assert!(matches!(events.try_recv(), Ok(Event::Audible(false))));
+    assert!(booth.retry_at.is_some());
+}
+
+#[test]
+fn an_output_stuck_on_the_last_sounds_is_replaced() {
+    let short = 400;
+    let (shared, events) = playing(&[(1.0, numbered()[..short * CHANNELS].to_vec())]);
+    shared.update(|state| {
+        state.voices.end(short as i64);
+        state.read_all = true;
+    });
+    let log = Rc::new(RefCell::new(Log {
+        stuck: true,
+        ..Log::default()
+    }));
+    let mut outputs = Tapes(log.clone());
+    let mut booth = Booth::new(&shared, &mut outputs);
+    steps(&mut booth, 1);
+    stall(&mut booth);
+    assert_eq!(log.borrow().opened, 2);
+    steps(&mut booth, 1);
+    assert!(matches!(events.try_recv(), Ok(Event::Ended)));
+}
+
+#[test]
+fn waiting_for_the_file_is_not_a_stuck_output() {
+    let (shared, _events) = playing(&[(1.0, numbered()[..CHUNK * CHANNELS].to_vec())]);
+    shared.update(|state| state.read_all = true);
+    let log = Rc::new(RefCell::new(Log::default()));
+    let mut outputs = Tapes(log.clone());
+    let mut booth = Booth::new(&shared, &mut outputs);
+    steps(&mut booth, 1 + 1);
+    stall(&mut booth);
+    assert_eq!(log.borrow().opened, 1);
 }
 
 #[test]
@@ -326,4 +385,20 @@ fn the_clock_never_passes_what_was_written_and_ignores_an_old_position() {
     let before = shared.lock().clock;
     deck.publish(&shared).expect("publish");
     assert_eq!(shared.lock().clock, before);
+}
+
+#[test]
+fn a_long_pause_is_not_a_stuck_output() {
+    let (shared, _events) = playing(&[(1.0, numbered())]);
+    let log = Rc::new(RefCell::new(Log::default()));
+    let mut outputs = Tapes(log.clone());
+    let mut booth = Booth::new(&shared, &mut outputs);
+    steps(&mut booth, 1 + 3);
+    shared.update(|state| state.playing = false);
+    steps(&mut booth, 1);
+    std::thread::sleep(STALLED + Duration::from_millis(20));
+    log.borrow_mut().stuck = true;
+    shared.update(|state| state.playing = true);
+    steps(&mut booth, 1);
+    assert_eq!(log.borrow().opened, 1);
 }

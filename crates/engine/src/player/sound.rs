@@ -23,7 +23,9 @@ struct Deck {
     origin: i64,
     written: i64,
     running: bool,
-    full_since: Option<Instant>,
+    heard_secs: f64,
+    moved_at: Instant,
+    stuck: bool,
     samples: Vec<f32>,
 }
 
@@ -35,7 +37,9 @@ impl Deck {
             origin,
             written: 0,
             running: false,
-            full_since: None,
+            heard_secs: 0.0,
+            moved_at: Instant::now(),
+            stuck: false,
             samples: Vec::new(),
         }
     }
@@ -55,7 +59,7 @@ impl Deck {
         self.generation = generation;
         self.origin = origin;
         self.written = 0;
-        self.full_since = None;
+        self.heard_secs = 0.0;
         if std::mem::take(&mut self.running) {
             self.output.stop()?;
         }
@@ -64,13 +68,13 @@ impl Deck {
 
     fn pause(&mut self, shared: &Shared) -> Result<()> {
         self.running = false;
-        self.full_since = None;
         self.output.stop()?;
         self.publish(shared)
     }
 
     fn publish(&mut self, shared: &Shared) -> Result<()> {
         let heard = self.output.heard()?;
+        self.notice(heard.secs);
         let clock = self.clock(heard);
         shared.update(|state| {
             if state.concerns(self.generation) {
@@ -82,14 +86,6 @@ impl Deck {
 
     fn play(&mut self, shared: &Shared) -> Result<()> {
         let space = self.output.available()?;
-        if space > 0 {
-            self.full_since = None;
-        } else {
-            self.full_since.get_or_insert_with(Instant::now);
-        }
-        if self.stalled() {
-            return Err(EngineError::Audio("la sortie ne prend plus de son".into()));
-        }
         self.samples.resize(space * CHANNELS, 0.0);
         let read = shared.update(|state| {
             state.concerns(self.generation).then(|| {
@@ -109,18 +105,26 @@ impl Deck {
         if !self.running {
             self.output.start()?;
             self.running = true;
+            self.moved_at = Instant::now();
         }
         self.publish(shared)?;
         if finished && self.drained(shared) {
             return self.finish(shared);
         }
+        if self.moved_at.elapsed() > STALLED {
+            self.stuck = true;
+            return Err(EngineError::Audio("la sortie ne prend plus de son".into()));
+        }
         self.output.wait();
         Ok(())
     }
 
-    fn stalled(&self) -> bool {
-        self.full_since
-            .is_some_and(|since| since.elapsed() > STALLED)
+    fn notice(&mut self, heard: f64) {
+        let all_heard = heard >= secs_at(self.written) - END_TOLERANCE_SECS;
+        if all_heard || heard != self.heard_secs {
+            self.heard_secs = heard;
+            self.moved_at = Instant::now();
+        }
     }
 
     fn drained(&self, shared: &Shared) -> bool {
@@ -179,13 +183,19 @@ fn wait_for_step(shared: &Shared, deck: &Deck) -> Step {
     }
 }
 
+#[derive(Clone, Copy)]
+struct Loss {
+    at: Instant,
+    stuck: bool,
+}
+
 struct Booth<'a> {
     shared: &'a Shared,
     outputs: &'a mut dyn Outputs,
     deck: Deck,
     silent: bool,
     audible: bool,
-    failed_at: Option<Instant>,
+    last_loss: Option<Loss>,
     retry_at: Option<Instant>,
 }
 
@@ -197,7 +207,7 @@ impl<'a> Booth<'a> {
             deck: Deck::new(Box::new(Silence::default()), 0, 0),
             silent: true,
             audible: true,
-            failed_at: None,
+            last_loss: None,
             retry_at: None,
         };
         booth.change_output();
@@ -230,14 +240,19 @@ impl<'a> Booth<'a> {
     }
 
     fn replace_lost_output(&mut self) {
-        let last = self.failed_at.replace(Instant::now());
-        if last.is_none_or(|at| at.elapsed() > REOPEN_PAUSE) {
-            self.outputs.changed();
-            self.change_output();
-        } else {
-            // A stuck output opens fine, and trying it again would freeze the image each time.
-            let worth_retrying = !self.deck.stalled();
-            self.continue_in_silence(worth_retrying);
+        let loss = Loss {
+            at: Instant::now(),
+            stuck: self.deck.stuck,
+        };
+        match self.last_loss.replace(loss) {
+            Some(last) if last.at.elapsed() <= REOPEN_PAUSE => {
+                // A stuck output opens fine, and trying it again would freeze the image each time.
+                self.continue_in_silence(!(last.stuck && loss.stuck));
+            }
+            _ => {
+                self.outputs.changed();
+                self.change_output();
+            }
         }
     }
 
