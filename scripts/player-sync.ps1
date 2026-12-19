@@ -53,9 +53,17 @@ ffmpeg -v error -y -f lavfi -i $flash -f lavfi -i $beep -map 0:v -map 1:a -map 1
 if ($LASTEXITCODE -ne 0) { throw "clip de test non créé" }
 Write-Journal ("clip de test : {0:+0.0;-0.0} ms (positif = son en retard)" -f (Measure-Offset $clip).mean_ms)
 
-$reference = Measure-Playback "émetteur" "primary" { & $cli probe-av-emitter --seconds $Seconds }
+$probe = & $cli probe-loopback | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw "retard du loopback non mesuré" }
+$delay = $probe.after_output_clock_ms.mean
+Write-Journal ("loopback : {0:+0.0;-0.0} ms après l'horloge de la sortie ({1} signaux)" -f $delay, $probe.signals)
+
+function Write-Offset([string]$Name, [double]$Mean) {
+    Write-Journal ("{0} : {1:+0.0;-0.0} ms d'après le loopback, {2:+0.0;-0.0} ms d'après l'horloge de la sortie" -f $Name, $Mean, ($Mean - $delay))
+}
+
 $native = Measure-Playback "lecteur natif" "primary" { & $cli play $clip --gains "0,1" --seconds $Seconds --fullscreen }
-Write-Journal ("lecteur natif, chaîne de capture retirée : {0:+0.0;-0.0} ms" -f ($native - $reference))
+Write-Offset "lecteur natif" $native
 if ($NativeOnly) { return }
 
 try {
@@ -65,7 +73,7 @@ try {
     node $driver $Port open
     if ($LASTEXITCODE -ne 0) { throw "lecteur actuel non ouvert" }
     $current = Measure-Playback "lecteur actuel" "window:palaclips-app.exe" { node $driver $Port play $Seconds }
-    Write-Journal ("lecteur actuel, chaîne de capture retirée : {0:+0.0;-0.0} ms" -f ($current - $reference))
+    Write-Offset "lecteur actuel" $current
 }
 finally {
     Get-Process palaclips-app -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$root\target\*" } | Stop-Process -Force -ErrorAction SilentlyContinue
