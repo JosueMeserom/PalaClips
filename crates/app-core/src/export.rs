@@ -1,0 +1,126 @@
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use palaclips_engine::config::check_file_name;
+use palaclips_engine::events::Localized;
+use palaclips_engine::library::{ExportRequest, export_clip};
+use serde::{Deserialize, Serialize};
+
+use crate::shell::AppEvent;
+use crate::{AppCore, internal_error};
+
+const PROGRESS_STEP: f64 = 0.01;
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ExportInput {
+    pub path: String,
+    pub name: String,
+    pub start_secs: f64,
+    pub end_secs: f64,
+    pub precise: bool,
+    pub tracks: Vec<usize>,
+    #[serde(default)]
+    pub gains: Vec<f32>,
+    pub mix: bool,
+    pub mix_title: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ExportProgress {
+    pub id: u32,
+    pub progress: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ExportFinished {
+    pub id: u32,
+    pub path: Option<String>,
+    pub error: Option<Localized>,
+}
+
+impl AppCore {
+    pub fn start_export(self: &Arc<Self>, input: ExportInput) -> Result<u32, Localized> {
+        let source = self.known_clip(&input.path)?;
+        let name = input.name.trim();
+        check_file_name(name)?;
+        let output = unique_path(&source.with_file_name(format!("{name}.mp4")));
+        let encoders = if input.precise {
+            self.encoders()?
+        } else {
+            Vec::new()
+        };
+        let request = ExportRequest {
+            source,
+            output,
+            start_secs: input.start_secs,
+            end_secs: input.end_secs,
+            precise: input.precise,
+            tracks: input.tracks,
+            gains: input.gains,
+            mix: input.mix,
+            mix_title: input.mix_title,
+        };
+        let id = self.next_export.fetch_add(1, Ordering::Relaxed);
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.exports
+            .lock()
+            .map_err(|_| internal_error())?
+            .insert(id, cancel.clone());
+        let core = self.clone();
+        std::thread::Builder::new()
+            .name("palaclips-export".into())
+            .spawn(move || {
+                let mut reported = -1.0;
+                let mut report = |progress: f64| {
+                    if progress - reported >= PROGRESS_STEP || progress >= 1.0 {
+                        reported = progress;
+                        core.shell
+                            .emit(&AppEvent::ExportProgress(ExportProgress { id, progress }));
+                    }
+                };
+                let result = export_clip(&request, &encoders, &mut report, &cancel);
+                if let Err(error) = &result {
+                    tracing::warn!(%error, source = %request.source.display(), "export impossible");
+                }
+                if let Ok(mut exports) = core.exports.lock() {
+                    exports.remove(&id);
+                }
+                if result.is_ok() {
+                    core.library_changed(std::slice::from_ref(&request.output));
+                }
+                core.shell.emit(&AppEvent::ExportFinished(ExportFinished {
+                    id,
+                    path: result
+                        .as_ref()
+                        .ok()
+                        .map(|()| request.output.to_string_lossy().into_owned()),
+                    error: result.err().map(|error| error.localized()),
+                }));
+            })
+            .map_err(|_| internal_error())?;
+        Ok(id)
+    }
+
+    pub fn cancel_export(&self, id: u32) {
+        if let Ok(exports) = self.exports.lock()
+            && let Some(cancel) = exports.get(&id)
+        {
+            cancel.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
+fn unique_path(wanted: &Path) -> PathBuf {
+    let stem = wanted
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let mut path = wanted.to_path_buf();
+    let mut index = 2;
+    while path.exists() {
+        path = wanted.with_file_name(format!("{stem}_{index}.mp4"));
+        index += 1;
+    }
+    path
+}

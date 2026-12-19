@@ -1,0 +1,188 @@
+use std::sync::Arc;
+
+use palaclips_engine::engine::try_video_output;
+use palaclips_engine::events::Localized;
+use palaclips_engine::{EngineConfig, EngineError};
+
+use super::AppCore;
+use crate::hotkeys::Hotkeys;
+use crate::i18n::{Language, LanguageSetting};
+use crate::internal_error;
+use crate::settings::{self, Feedback, Player, Settings, Theme};
+use crate::shell::AppEvent;
+
+impl AppCore {
+    fn read<T: Default>(&self, pick: impl FnOnce(&Settings) -> T) -> T {
+        self.settings
+            .lock()
+            .map(|settings| pick(&settings))
+            .unwrap_or_default()
+    }
+
+    pub fn config(&self) -> EngineConfig {
+        self.read(|settings| settings.engine.clone())
+    }
+
+    pub fn feedback(&self) -> Feedback {
+        self.read(|settings| settings.feedback)
+    }
+
+    pub fn player(&self) -> Player {
+        self.read(|settings| settings.player)
+    }
+
+    pub fn theme(&self) -> Theme {
+        self.read(|settings| settings.theme)
+    }
+
+    pub fn language_setting(&self) -> LanguageSetting {
+        self.read(|settings| settings.language)
+    }
+
+    pub fn language(&self) -> Language {
+        self.language_setting().resolve()
+    }
+
+    pub fn hotkeys(&self) -> Hotkeys {
+        self.read(|settings| settings.hotkeys.clone())
+    }
+
+    pub fn onboarding_needed(&self) -> bool {
+        self.read(|settings| !settings.onboarded)
+    }
+
+    pub fn update(&self, change: impl FnOnce(&mut Settings)) -> Result<(), Localized> {
+        if !self.settings_writable {
+            return Err(Localized::new("settings_read_only"));
+        }
+        let mut current = self.settings.lock().map_err(|_| internal_error())?;
+        let mut changed = current.clone();
+        change(&mut changed);
+        if let Some(path) = &self.settings_path {
+            settings::save(path, &changed).map_err(|error| {
+                Localized::new("settings_not_saved").with("detail", error.to_string())
+            })?;
+        }
+        let engine_changed = current.engine != changed.engine;
+        let hotkeys_changed = current.hotkeys != changed.hotkeys;
+        *current = changed;
+        let engine = current.engine.clone();
+        drop(current);
+        if engine_changed {
+            self.shell.emit(&AppEvent::ConfigChanged(Box::new(engine)));
+        }
+        if hotkeys_changed {
+            self.shell.emit(&AppEvent::HotkeysChanged);
+        }
+        Ok(())
+    }
+
+    pub fn set_config(
+        self: &Arc<Self>,
+        patch: serde_json::Value,
+    ) -> Result<EngineConfig, Localized> {
+        let current = self.config();
+        let config = settings::patched(&current, patch)
+            .map_err(|error| EngineError::InvalidConfig(error.to_string()))?;
+        if current.video != config.video || current.capture != config.capture {
+            try_video_output(&config, &self.encoders()?)?;
+        }
+        if config.records_separately() && current.record_video() != config.record_video() {
+            let recording = EngineConfig {
+                video: config.record_video(),
+                ..config.clone()
+            };
+            try_video_output(&recording, &self.encoders()?)?;
+        }
+        self.apply(config)?;
+        Ok(self.config())
+    }
+
+    fn apply(self: &Arc<Self>, mut config: EngineConfig) -> Result<(), Localized> {
+        config.audio.default_names = settings::default_names(self.language());
+        config.validate()?;
+        let previous = self.config().storage;
+        self.update(|settings| settings.engine = config.clone())?;
+        let storage = config.storage.clone();
+        self.engine()?.configure(config)?;
+        if previous.clips_dir != storage.clips_dir {
+            self.start_library();
+        } else if previous.quota_gb != storage.quota_gb {
+            self.library_changed(&[]);
+        }
+        Ok(())
+    }
+
+    pub fn set_language(&self, language: LanguageSetting) -> Result<Language, Localized> {
+        let resolved = language.resolve();
+        let mut config = self.config();
+        config.audio.default_names = settings::default_names(resolved);
+        self.update(|settings| {
+            settings.language = language;
+            settings.engine = config.clone();
+        })?;
+        self.engine()?.configure(config)?;
+        self.shell.refresh_tray_menu(resolved, self.tray_state());
+        Ok(resolved)
+    }
+
+    pub fn reset(self: &Arc<Self>) -> Result<(), Localized> {
+        let defaults = Settings::default();
+        self.set_hotkeys(&defaults.hotkeys)?;
+        self.set_language(defaults.language)?;
+        self.apply(defaults.engine.clone())?;
+        self.update(|settings| {
+            *settings = Settings {
+                onboarded: settings.onboarded,
+                ..defaults
+            }
+        })?;
+        self.shell
+            .refresh_tray_menu(self.language(), self.tray_state());
+        self.shell.disable_autostart()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::TestApp;
+
+    #[test]
+    fn a_change_is_saved_and_only_announced_when_the_engine_settings_moved() {
+        let app = TestApp::new("preferences");
+        app.core
+            .update(|settings| settings.theme = Theme::Light)
+            .expect("theme");
+        assert!(app.shell.events().is_empty());
+        app.core
+            .update(|settings| settings.engine.storage.quota_gb = Some(50))
+            .expect("quota");
+        assert!(
+            matches!(&app.shell.events()[..], [AppEvent::ConfigChanged(config)] if config.storage.quota_gb == Some(50))
+        );
+        let saved = settings::load(&app.dir.join("settings.json")).settings;
+        assert_eq!(saved.theme, Theme::Light);
+        assert_eq!(saved.engine.storage.quota_gb, Some(50));
+    }
+
+    #[test]
+    fn finishing_the_first_launch_is_remembered() {
+        let app = TestApp::new("onboarding");
+        assert!(app.core.onboarding_needed());
+        app.core.finish_onboarding().expect("finish");
+        assert!(!app.core.onboarding_needed());
+        assert!(
+            settings::load(&app.dir.join("settings.json"))
+                .settings
+                .onboarded
+        );
+    }
+
+    #[test]
+    fn a_stopped_engine_is_reported_instead_of_ignored() {
+        let app = TestApp::new("stopped-engine");
+        assert!(matches!(app.core.engine(), Err(EngineError::Stopped)));
+        assert!(app.core.toggle_recording().is_err());
+    }
+}

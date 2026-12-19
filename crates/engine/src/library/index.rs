@@ -210,7 +210,7 @@ fn key(path: &Path) -> String {
 }
 
 impl Library {
-    pub fn open(db: &Path, root: PathBuf) -> Result<Self> {
+    pub fn open(db: &Path, root: PathBuf, journal: Option<Journal>) -> Result<Self> {
         if let Some(dir) = db.parent() {
             std::fs::create_dir_all(dir)?;
         }
@@ -233,7 +233,7 @@ impl Library {
         Ok(Self {
             conn,
             root,
-            journal: Journal::open_default().ok(),
+            journal,
         })
     }
 
@@ -684,9 +684,7 @@ mod tests {
     }
 
     fn library(dir: &Path) -> Library {
-        let mut library = Library::open(&dir.join("library.db"), dir.join("clips")).expect("open");
-        library.journal = None;
-        library
+        Library::open(&dir.join("library.db"), dir.join("clips"), None).expect("open")
     }
 
     fn names(clips: &[Clip]) -> Vec<&str> {
@@ -868,7 +866,7 @@ mod tests {
                 )
             })
             .expect("old schema");
-        let library = Library::open(&db, dir.join("clips")).expect("open");
+        let library = Library::open(&db, dir.join("clips"), None).expect("open");
         assert_eq!(library.mix(Path::new("absent.mp4")).expect("mix"), None);
         std::fs::remove_dir_all(&dir).ok();
     }

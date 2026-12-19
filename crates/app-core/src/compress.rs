@@ -3,17 +3,17 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use palaclips_engine::EngineError;
 use palaclips_engine::events::Localized;
 use palaclips_engine::library::{
     AudioSelection, CompressCodec, CompressPlan, CompressRequest, Quality, SourceInfo, compress,
     compressed_name, copy_file_to_clipboard, plan_compression, probe_source,
 };
 use serde::{Deserialize, Serialize};
-use tauri::{Emitter, Manager};
 
-use crate::{EngineSlot, internal_error};
+use crate::shell::AppEvent;
+use crate::{AppCore, explorer, internal_error};
 
-pub const COMPRESS_EVENT: &str = "compress-changed";
 pub const VIDEO_EXTENSIONS: &[&str] = &[
     "mp4", "mkv", "mov", "webm", "avi", "m4v", "wmv", "flv", "ts",
 ];
@@ -125,14 +125,10 @@ pub fn plan(input: &PlanInput) -> Result<PlanView, Localized> {
         input.audio.as_ref(),
         duration_secs,
     )?;
-    Ok(view(plan, input.codec, duration_secs))
+    Ok(preview(plan, input.codec, duration_secs))
 }
 
 pub fn preview(plan: CompressPlan, codec: CompressCodec, duration_secs: f64) -> PlanView {
-    view(plan, codec, duration_secs)
-}
-
-fn view(plan: CompressPlan, codec: CompressCodec, duration_secs: f64) -> PlanView {
     PlanView {
         quality: plan.quality(codec),
         estimated_bytes: plan.estimated_bytes(duration_secs),
@@ -141,7 +137,7 @@ fn view(plan: CompressPlan, codec: CompressCodec, duration_secs: f64) -> PlanVie
     }
 }
 
-impl EngineSlot {
+impl AppCore {
     pub fn compress_jobs(&self) -> Vec<CompressJob> {
         self.compress
             .lock()
@@ -150,8 +146,7 @@ impl EngineSlot {
     }
 
     pub fn compress_add(
-        &self,
-        app: &tauri::AppHandle,
+        self: &Arc<Self>,
         inputs: Vec<CompressInput>,
     ) -> Result<Vec<CompressJob>, Localized> {
         let mut queue = self.compress.lock().map_err(|_| internal_error())?;
@@ -184,21 +179,16 @@ impl EngineSlot {
             queue.jobs.push(job.clone());
             added.push(job);
         }
-        if !queue.worker && !added.is_empty() {
-            queue.worker = true;
-            let app = app.clone();
-            std::thread::Builder::new()
-                .name("palaclips-compress".into())
-                .spawn(move || run_queue(&app))
-                .map_err(|_| internal_error())?;
+        if !added.is_empty() {
+            self.ensure_worker(&mut queue)?;
         }
         for job in &added {
-            app.emit(COMPRESS_EVENT, job).ok();
+            self.emit_job(job);
         }
         Ok(added)
     }
 
-    pub fn compress_cancel(&self, app: &tauri::AppHandle, id: u32) {
+    pub fn compress_cancel(&self, id: u32) {
         let Ok(mut queue) = self.compress.lock() else {
             return;
         };
@@ -214,7 +204,7 @@ impl EngineSlot {
             .find(|job| job.id == id && matches!(job.state, JobState::Queued))
         {
             job.state = JobState::Cancelled;
-            app.emit(COMPRESS_EVENT, &*job).ok();
+            self.emit_job(job);
         }
     }
 
@@ -243,7 +233,7 @@ impl EngineSlot {
         }
     }
 
-    pub fn compress_retry(&self, app: &tauri::AppHandle, id: u32) -> Result<(), Localized> {
+    pub fn compress_retry(self: &Arc<Self>, id: u32) -> Result<(), Localized> {
         let mut queue = self.compress.lock().map_err(|_| internal_error())?;
         if !queue.requests.contains_key(&id) {
             return Err(Localized::new("clip_unknown"));
@@ -254,16 +244,26 @@ impl EngineSlot {
             return Ok(());
         };
         job.state = JobState::Queued;
-        app.emit(COMPRESS_EVENT, &*job).ok();
-        if !queue.worker {
-            queue.worker = true;
-            let app = app.clone();
-            std::thread::Builder::new()
-                .name("palaclips-compress".into())
-                .spawn(move || run_queue(&app))
-                .map_err(|_| internal_error())?;
-        }
+        self.emit_job(job);
+        self.ensure_worker(&mut queue)?;
         Ok(())
+    }
+
+    fn emit_job(&self, job: &CompressJob) {
+        self.shell.emit(&AppEvent::CompressChanged(job.clone()));
+    }
+
+    fn ensure_worker(self: &Arc<Self>, queue: &mut CompressQueue) -> Result<(), Localized> {
+        if queue.worker {
+            return Ok(());
+        }
+        queue.worker = true;
+        let core = self.clone();
+        std::thread::Builder::new()
+            .name("palaclips-compress".into())
+            .spawn(move || run_queue(&core))
+            .map(|_| ())
+            .map_err(|_| internal_error())
     }
 
     fn finished_output(&self, id: u32) -> Result<PathBuf, Localized> {
@@ -283,16 +283,16 @@ impl EngineSlot {
     }
 
     pub fn compress_reveal(&self, id: u32) -> Result<(), Localized> {
-        crate::clips::reveal(&self.finished_output(id)?)
+        explorer::reveal(&self.finished_output(id)?)
     }
 
-    fn update_job(&self, app: &tauri::AppHandle, id: u32, state: JobState) {
+    fn update_job(&self, id: u32, state: JobState) {
         let Ok(mut queue) = self.compress.lock() else {
             return;
         };
         if let Some(job) = queue.jobs.iter_mut().find(|job| job.id == id) {
             job.state = state;
-            app.emit(COMPRESS_EVENT, &*job).ok();
+            self.emit_job(job);
         }
     }
 
@@ -318,23 +318,16 @@ impl EngineSlot {
     }
 }
 
-fn run_queue(app: &tauri::AppHandle) {
-    loop {
-        let Some(slot) = app.try_state::<EngineSlot>() else {
-            return;
-        };
-        let Some((id, request, cancel)) = slot.next_request() else {
-            return;
-        };
-        slot.update_job(
-            app,
+fn run_queue(core: &AppCore) {
+    while let Some((id, request, cancel)) = core.next_request() {
+        core.update_job(
             id,
             JobState::Running {
                 attempt: 1,
                 fraction: 0.0,
             },
         );
-        let encoders = crate::commands::cached_encoders(&slot).unwrap_or_default();
+        let encoders = core.encoders().unwrap_or_default();
         let mut reported = (0, -1.0);
         let result = compress(
             &request,
@@ -342,8 +335,7 @@ fn run_queue(app: &tauri::AppHandle) {
             &mut |step| {
                 if step.attempt != reported.0 || step.fraction - reported.1 >= PROGRESS_STEP {
                     reported = (step.attempt, step.fraction);
-                    slot.update_job(
-                        app,
+                    core.update_job(
                         id,
                         JobState::Running {
                             attempt: step.attempt,
@@ -356,14 +348,14 @@ fn run_queue(app: &tauri::AppHandle) {
         );
         let state = match result {
             Ok(result) => {
-                slot.library_changed(app, std::slice::from_ref(&request.output));
+                core.library_changed(std::slice::from_ref(&request.output));
                 JobState::Done {
                     path: result.path,
                     bytes: result.bytes,
                     attempts: result.attempts,
                 }
             }
-            Err(palaclips_engine::EngineError::CompressCancelled) => JobState::Cancelled,
+            Err(EngineError::CompressCancelled) => JobState::Cancelled,
             Err(error) => {
                 tracing::warn!(%error, source = %request.source.display(), "compression impossible");
                 JobState::Failed {
@@ -371,6 +363,175 @@ fn run_queue(app: &tauri::AppHandle) {
                 }
             }
         };
-        slot.update_job(app, id, state);
+        core.update_job(id, state);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::TestApp;
+
+    fn fill(app: &TestApp, states: Vec<JobState>) {
+        let mut queue = app.core.compress.lock().expect("queue");
+        for state in states {
+            queue.next += 1;
+            let id = queue.next;
+            let plan = CompressPlan {
+                width: 1280,
+                height: 720,
+                fps: 60,
+                video_kbps: 1_000,
+                audio_kbps: 128,
+                audio_tracks: 1,
+                copy_bytes: None,
+            };
+            queue.requests.insert(
+                id,
+                CompressRequest {
+                    source: app.dir.join("missing.mp4"),
+                    output: app.dir.join(format!("{id}.mp4")),
+                    target_bytes: 10_000_000,
+                    codec: CompressCodec::H264,
+                    all_tracks: false,
+                    audio: None,
+                    start_secs: 0.0,
+                    end_secs: None,
+                    plan: plan.clone(),
+                },
+            );
+            queue.jobs.push(CompressJob {
+                id,
+                source: "missing.mp4".into(),
+                target_bytes: 10_000_000,
+                codec: CompressCodec::H264,
+                plan,
+                state,
+            });
+        }
+        queue.worker = true;
+    }
+
+    fn states(app: &TestApp) -> Vec<(u32, &'static str)> {
+        app.core
+            .compress_jobs()
+            .iter()
+            .map(|job| {
+                let state = match job.state {
+                    JobState::Queued => "queued",
+                    JobState::Running { .. } => "running",
+                    JobState::Done { .. } => "done",
+                    JobState::Failed { .. } => "failed",
+                    JobState::Cancelled => "cancelled",
+                };
+                (job.id, state)
+            })
+            .collect()
+    }
+
+    fn done(app: &TestApp) -> JobState {
+        JobState::Done {
+            path: app.dir.join("done.mp4").to_string_lossy().into_owned(),
+            bytes: 9_000_000,
+            attempts: 1,
+        }
+    }
+
+    fn failed() -> JobState {
+        JobState::Failed {
+            error: Localized::new("internal_error"),
+        }
+    }
+
+    #[test]
+    fn queued_files_run_in_order_and_the_worker_stops_after_the_last() {
+        let app = TestApp::new("compress-order");
+        fill(&app, vec![JobState::Queued, JobState::Queued]);
+        for expected in 1..=2 {
+            let (id, _, _) = app.core.next_request().expect("request");
+            assert_eq!(id, expected);
+            app.core.update_job(id, JobState::Cancelled);
+        }
+        assert!(app.core.next_request().is_none());
+        assert!(!app.core.compress.lock().expect("queue").worker);
+    }
+
+    #[test]
+    fn cancelling_a_queued_file_skips_it() {
+        let app = TestApp::new("compress-cancel-queued");
+        fill(&app, vec![JobState::Queued, JobState::Queued]);
+        app.core.compress_cancel(1);
+        assert_eq!(states(&app), [(1, "cancelled"), (2, "queued")]);
+        assert_eq!(app.core.next_request().expect("request").0, 2);
+    }
+
+    #[test]
+    fn cancelling_the_running_file_asks_its_compression_to_stop() {
+        let app = TestApp::new("compress-cancel-running");
+        fill(&app, vec![JobState::Queued]);
+        let (id, _, cancel) = app.core.next_request().expect("request");
+        app.core.compress_cancel(99);
+        assert!(!cancel.load(Ordering::Relaxed));
+        app.core.compress_cancel(id);
+        assert!(cancel.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn clearing_keeps_the_files_still_to_do() {
+        let app = TestApp::new("compress-clear");
+        let running = JobState::Running {
+            attempt: 1,
+            fraction: 0.5,
+        };
+        fill(
+            &app,
+            vec![
+                done(&app),
+                running,
+                failed(),
+                JobState::Queued,
+                JobState::Cancelled,
+            ],
+        );
+        app.core.compress_remove(2);
+        app.core.compress_remove(3);
+        assert_eq!(states(&app).len(), 4);
+        app.core.compress_clear();
+        assert_eq!(states(&app), [(2, "running"), (4, "queued")]);
+        assert_eq!(
+            app.core.compress_retry(1).expect_err("forgotten").code,
+            "clip_unknown"
+        );
+    }
+
+    #[test]
+    fn only_a_failed_or_cancelled_file_can_be_tried_again() {
+        let app = TestApp::new("compress-retry");
+        fill(&app, vec![failed(), JobState::Cancelled, done(&app)]);
+        for id in 1..=3 {
+            app.core.compress_retry(id).expect("retry");
+        }
+        assert_eq!(states(&app), [(1, "queued"), (2, "queued"), (3, "done")]);
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_ends_as_failed_and_frees_the_worker() {
+        let app = TestApp::new("compress-missing");
+        *app.core.encoders_cache() = Some(Vec::new());
+        fill(&app, vec![JobState::Queued]);
+        run_queue(&app.core);
+        assert_eq!(states(&app), [(1, "failed")]);
+        assert!(!app.core.compress.lock().expect("queue").worker);
+    }
+
+    #[test]
+    fn only_a_finished_file_can_be_copied_or_shown() {
+        let app = TestApp::new("compress-output");
+        fill(&app, vec![done(&app), JobState::Queued]);
+        assert_eq!(
+            app.core.finished_output(1).expect("output"),
+            app.dir.join("done.mp4")
+        );
+        assert!(app.core.finished_output(2).is_err());
     }
 }

@@ -44,6 +44,20 @@ impl Default for Hotkeys {
 }
 
 impl Hotkeys {
+    pub fn from_bindings(bindings: &[(HotkeyAction, Shortcut)]) -> Self {
+        let keys = |wanted| {
+            bindings
+                .iter()
+                .find(|(action, _)| *action == wanted)
+                .map(|(_, shortcut)| canonical(shortcut))
+        };
+        Self {
+            save_replay: keys(HotkeyAction::SaveReplay),
+            toggle_replay: keys(HotkeyAction::ToggleReplay),
+            toggle_recording: keys(HotkeyAction::ToggleRecording),
+        }
+    }
+
     pub fn bindings(&self) -> Vec<(HotkeyAction, &str)> {
         [
             (HotkeyAction::SaveReplay, self.save_replay.as_deref()),

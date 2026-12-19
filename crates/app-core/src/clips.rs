@@ -1,0 +1,450 @@
+use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
+
+use palaclips_engine::events::{Localized, Severity};
+use palaclips_engine::library::{
+    Clip, ClipQuery, Library, TrackCache, TrackFile, copy_file_to_clipboard, move_to_recycle_bin,
+    track_peaks, watch,
+};
+use serde::{Deserialize, Serialize};
+
+use crate::shell::AppEvent;
+use crate::status::alert;
+use crate::{AppCore, explorer, internal_error};
+
+const TRACK_CACHE_BYTES: u64 = 2_000_000_000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct TrackMix {
+    pub volume: f32,
+    pub mute: bool,
+    pub solo: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ClipMix {
+    pub tracks: Vec<TrackMix>,
+    pub full_mix_chosen: bool,
+}
+
+impl TrackMix {
+    fn bounded(self) -> Self {
+        Self {
+            volume: if self.volume.is_finite() {
+                self.volume.clamp(0.0, 1.0)
+            } else {
+                1.0
+            },
+            ..self
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LibraryChange {
+    pub removed: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct QuotaPreview {
+    pub total_bytes: u64,
+    pub deleted: Vec<Clip>,
+}
+
+impl AppCore {
+    pub fn start_library(self: &Arc<Self>) {
+        let core = self.clone();
+        let spawned = std::thread::Builder::new()
+            .name("palaclips-library".into())
+            .spawn(move || core.reload_library());
+        if let Err(error) = spawned {
+            tracing::warn!(%error, "bibliothèque des clips non démarrée");
+        }
+    }
+
+    fn emit_library(&self, removed: &[PathBuf]) {
+        let removed = removed
+            .iter()
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect();
+        self.shell
+            .emit(&AppEvent::LibraryChanged(LibraryChange { removed }));
+    }
+
+    pub(crate) fn with_library<T>(
+        &self,
+        action: impl FnOnce(&mut Library) -> palaclips_engine::Result<T>,
+    ) -> Result<T, Localized> {
+        let mut library = self.library.lock().map_err(|_| internal_error())?;
+        let library = library
+            .as_mut()
+            .ok_or_else(|| Localized::new("library_loading"))?;
+        Ok(action(library)?)
+    }
+
+    fn reload_library(self: &Arc<Self>) {
+        if let Err(error) = self.open_library() {
+            tracing::warn!(%error, "bibliothèque des clips indisponible");
+        }
+    }
+
+    pub(crate) fn open_library(self: &Arc<Self>) -> Result<(), Localized> {
+        let root = self.clips_root()?;
+        {
+            let mut library = self.library.lock().map_err(|_| internal_error())?;
+            match library.as_mut() {
+                Some(library) => library.set_root(root.clone()),
+                None => {
+                    *library = Some(Library::open(
+                        &self.paths.library_db()?,
+                        root.clone(),
+                        self.paths.recordings(),
+                    )?)
+                }
+            }
+        }
+        let report = self.with_library(Library::sync)?;
+        tracing::info!(?report, root = %root.display(), "bibliothèque des clips synchronisée");
+        let deleted = self.enforce_quota();
+        self.emit_library(&deleted);
+        let watcher = Arc::downgrade(self);
+        let watching = watch(&root, move |paths| {
+            if let Some(core) = watcher.upgrade() {
+                core.library_changed(&paths);
+            }
+        })?;
+        if let Ok(mut current) = self.library_watch.lock() {
+            *current = Some(watching);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn library_changed(&self, paths: &[PathBuf]) {
+        match self.with_library(|library| library.apply_changes(paths)) {
+            Ok(_) => {
+                let mut removed: Vec<PathBuf> = paths
+                    .iter()
+                    .filter(|path| !path.exists())
+                    .cloned()
+                    .collect();
+                removed.extend(self.enforce_quota());
+                self.emit_library(&removed);
+            }
+            Err(error) => tracing::warn!(%error, "bibliothèque des clips non mise à jour"),
+        }
+    }
+
+    fn enforce_quota(&self) -> Vec<PathBuf> {
+        let Some(quota) = self.config().storage.quota_bytes() else {
+            return Vec::new();
+        };
+        let deleted = match self.with_library(|library| library.apply_quota(quota)) {
+            Ok(deleted) => deleted,
+            Err(error) => {
+                tracing::warn!(%error, "quota non appliqué");
+                return Vec::new();
+            }
+        };
+        if deleted.is_empty() {
+            return Vec::new();
+        }
+        let size_mb = deleted.iter().map(|clip| clip.size_bytes).sum::<u64>() / 1_000_000;
+        let text = Localized::new("quota_deleted")
+            .with("count", deleted.len())
+            .with("size_mb", size_mb);
+        self.publish(alert(Severity::Info, text));
+        deleted
+            .into_iter()
+            .map(|clip| PathBuf::from(clip.path))
+            .collect()
+    }
+
+    pub(crate) fn known_clip(&self, path: &str) -> Result<PathBuf, Localized> {
+        let path = PathBuf::from(path);
+        let known = self.with_library(|library| library.contains(&path))?;
+        if !known {
+            return Err(Localized::new("clip_unknown"));
+        }
+        if !path.is_file() {
+            self.library_changed(std::slice::from_ref(&path));
+            return Err(Localized::new("file_missing"));
+        }
+        Ok(path)
+    }
+
+    pub fn list_clips(&self, query: &ClipQuery) -> Result<Vec<Clip>, Localized> {
+        self.with_library(|library| library.query(query))
+    }
+
+    pub fn clip_games(&self) -> Result<Vec<String>, Localized> {
+        self.with_library(|library| library.games())
+    }
+
+    pub fn get_clip(&self, path: &str) -> Result<Clip, Localized> {
+        let path = self.known_clip(path)?;
+        self.with_library(|library| library.clip(&path))?
+            .ok_or_else(|| Localized::new("clip_unknown"))
+    }
+
+    pub fn clip_mix(&self, path: &str) -> Result<Option<ClipMix>, Localized> {
+        let path = self.known_clip(path)?;
+        let stored = self.with_library(|library| library.mix(&path))?;
+        Ok(stored.and_then(|json| serde_json::from_str(&json).ok()))
+    }
+
+    pub fn set_clip_mix(&self, path: &str, mix: ClipMix) -> Result<(), Localized> {
+        let path = self.known_clip(path)?;
+        let mix = ClipMix {
+            tracks: mix.tracks.into_iter().map(TrackMix::bounded).collect(),
+            ..mix
+        };
+        let json = serde_json::to_string(&mix).map_err(|_| internal_error())?;
+        self.with_library(|library| library.set_mix(&path, &json))
+    }
+
+    pub fn set_clip_favorite(&self, path: &str, favorite: bool) -> Result<(), Localized> {
+        let path = self.known_clip(path)?;
+        self.with_library(|library| library.set_favorite(&path, favorite))
+    }
+
+    pub fn rename_clip(&self, path: &str, name: &str) -> Result<String, Localized> {
+        let path = self.known_clip(path)?;
+        let renamed = self.with_library(|library| library.rename(&path, name))?;
+        self.emit_library(&[]);
+        Ok(renamed.to_string_lossy().into_owned())
+    }
+
+    pub fn trash_clip(&self, path: &str) -> Result<(), Localized> {
+        let path = self.known_clip(path)?;
+        move_to_recycle_bin(&path)?;
+        self.with_library(|library| library.forget_deleted(&path))?;
+        self.emit_library(std::slice::from_ref(&path));
+        Ok(())
+    }
+
+    pub fn reveal_clip(&self, path: &str) -> Result<(), Localized> {
+        let path = self.known_clip(path)?;
+        explorer::reveal(&path)
+    }
+
+    pub fn prepare_player(&self, path: &str) -> Result<Vec<TrackFile>, Localized> {
+        let path = self.known_clip(path)?;
+        let cache = self.track_cache()?;
+        let _extracting = self.extracting.lock().map_err(|_| internal_error())?;
+        Ok(cache.tracks(&path)?)
+    }
+
+    pub fn track_peaks(&self, path: &str) -> Result<Vec<u8>, Localized> {
+        let path = PathBuf::from(path);
+        let cache = self.track_cache()?;
+        let inside = path.starts_with(cache.dir())
+            && !path
+                .components()
+                .any(|component| matches!(component, Component::ParentDir));
+        if !inside {
+            return Err(Localized::new("clip_unknown"));
+        }
+        Ok(track_peaks(&path)?)
+    }
+
+    pub fn copy_clip(&self, path: &str) -> Result<(), Localized> {
+        let path = self.known_clip(path)?;
+        Ok(copy_file_to_clipboard(&path)?)
+    }
+
+    fn track_cache(&self) -> Result<TrackCache, Localized> {
+        let mut cache = self.track_cache.lock().map_err(|_| internal_error())?;
+        if cache.is_none() {
+            *cache = Some(TrackCache::new(
+                self.paths.track_cache()?,
+                TRACK_CACHE_BYTES,
+            ));
+        }
+        cache.clone().ok_or_else(internal_error)
+    }
+
+    pub fn may_serve(&self, path: &Path) -> bool {
+        if path
+            .components()
+            .any(|component| matches!(component, Component::ParentDir))
+        {
+            return false;
+        }
+        let cached = self
+            .track_cache()
+            .is_ok_and(|cache| path.starts_with(cache.dir()));
+        cached
+            || self
+                .with_library(|library| library.contains(path))
+                .unwrap_or(false)
+    }
+
+    pub fn quota_preview(&self, quota_gb: u32) -> Result<QuotaPreview, Localized> {
+        let quota = u64::from(quota_gb) * 1_000_000_000;
+        self.with_library(|library| {
+            Ok(QuotaPreview {
+                total_bytes: library.total_bytes()?,
+                deleted: library.over_quota(quota)?,
+            })
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::{TestApp, write_clip};
+
+    fn code<T: std::fmt::Debug>(result: Result<T, Localized>) -> String {
+        result.expect_err("refused").code.to_string()
+    }
+
+    fn text(path: &Path) -> String {
+        path.to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn only_clips_of_the_library_can_be_read_or_changed() {
+        let app = TestApp::new("known-clips");
+        let clip = app.clip("known");
+        let stranger = app.dir.join("stranger.mp4");
+        write_clip(&stranger);
+        app.core.open_library().expect("library");
+
+        assert_eq!(
+            app.core.get_clip(&text(&clip)).expect("clip").path,
+            text(&clip)
+        );
+        assert!(app.core.may_serve(&clip));
+        assert!(!app.core.may_serve(&stranger));
+        let outside = text(&stranger);
+        assert_eq!(code(app.core.get_clip(&outside)), "clip_unknown");
+        assert_eq!(code(app.core.trash_clip(&outside)), "clip_unknown");
+        assert_eq!(code(app.core.rename_clip(&outside, "mine")), "clip_unknown");
+        assert_eq!(code(app.core.prepare_player(&outside)), "clip_unknown");
+        assert_eq!(code(app.core.copy_clip(&outside)), "clip_unknown");
+        assert_eq!(code(app.core.reveal_clip(&outside)), "clip_unknown");
+        assert!(stranger.exists());
+    }
+
+    #[test]
+    fn a_path_that_climbs_out_of_the_clips_folder_is_refused() {
+        let app = TestApp::new("climbing-path");
+        let clip = app.clip("inside");
+        let stranger = app.dir.join("stranger.mp4");
+        write_clip(&stranger);
+        app.core.open_library().expect("library");
+        let climbing = app
+            .clips_dir()
+            .join("Jeu")
+            .join("..")
+            .join("..")
+            .join("stranger.mp4");
+        assert!(climbing.exists());
+        assert!(!app.core.may_serve(&climbing));
+        assert_eq!(code(app.core.get_clip(&text(&climbing))), "clip_unknown");
+        let roundabout = app
+            .clips_dir()
+            .join("Jeu")
+            .join("..")
+            .join("Jeu")
+            .join("app-core-inside.mp4");
+        assert_eq!(roundabout.canonicalize().ok(), clip.canonicalize().ok());
+        assert!(!app.core.may_serve(&roundabout));
+    }
+
+    #[test]
+    fn peaks_are_only_read_from_the_track_cache() {
+        let app = TestApp::new("peaks");
+        let clip = app.clip("peaks");
+        app.core.open_library().expect("library");
+        assert_eq!(code(app.core.track_peaks(&text(&clip))), "clip_unknown");
+        let cache = app.dir.join("tracks");
+        let climbing = cache
+            .join("..")
+            .join("clips")
+            .join("Jeu")
+            .join("app-core-peaks.mp4");
+        assert_eq!(code(app.core.track_peaks(&text(&climbing))), "clip_unknown");
+        assert!(!app.core.may_serve(&climbing));
+        assert!(app.core.may_serve(&cache.join("track.m4a")));
+    }
+
+    #[test]
+    fn a_clip_deleted_outside_the_app_leaves_the_library() {
+        let app = TestApp::new("vanished");
+        let clip = app.clip("vanished");
+        app.core.open_library().expect("library");
+        std::fs::remove_file(&clip).expect("remove");
+        app.shell.clear();
+        assert_eq!(code(app.core.get_clip(&text(&clip))), "file_missing");
+        assert_eq!(app.shell.removed_clips(), [text(&clip)]);
+        assert_eq!(code(app.core.get_clip(&text(&clip))), "clip_unknown");
+    }
+
+    #[test]
+    fn a_renamed_clip_keeps_its_favorite_and_its_mix() {
+        let app = TestApp::new("renamed");
+        let clip = app.clip("before");
+        app.core.open_library().expect("library");
+        let mix = ClipMix {
+            tracks: vec![TrackMix {
+                volume: 4.0,
+                mute: true,
+                solo: false,
+            }],
+            full_mix_chosen: true,
+        };
+        app.core
+            .set_clip_mix(&text(&clip), mix.clone())
+            .expect("mix");
+        app.core
+            .set_clip_favorite(&text(&clip), true)
+            .expect("favorite");
+        let renamed = app
+            .core
+            .rename_clip(&text(&clip), "app-core-after")
+            .expect("rename");
+        assert!(app.core.get_clip(&renamed).expect("clip").favorite);
+        let stored = app.core.clip_mix(&renamed).expect("read").expect("mix");
+        assert!((stored.tracks[0].volume - 1.0).abs() < f32::EPSILON);
+        assert!(stored.tracks[0].mute && stored.full_mix_chosen);
+    }
+
+    #[test]
+    fn going_over_the_quota_deletes_clips_and_says_so() {
+        let app = TestApp::new("quota");
+        let favorite = app.clip("favorite");
+        let old = app.clip("old");
+        app.core.open_library().expect("library");
+        app.core
+            .set_clip_favorite(&text(&favorite), true)
+            .expect("favorite");
+        let preview = app.core.quota_preview(0).expect("preview");
+        assert_eq!(preview.deleted.len(), 1);
+        assert!(old.exists());
+        app.shell.clear();
+        app.core
+            .update(|settings| settings.engine.storage.quota_gb = Some(0))
+            .expect("settings");
+        app.core.library_changed(&[]);
+        assert!(favorite.exists() && !old.exists());
+        assert_eq!(app.shell.removed_clips(), [text(&old)]);
+        let alerts = app.core.status().expect("status").alerts;
+        assert_eq!(alerts[0].text.code, "quota_deleted");
+        assert_eq!(alerts[0].text.params["count"], 1);
+    }
+
+    #[test]
+    fn a_stored_track_volume_stays_between_silence_and_full() {
+        let mix = |volume| TrackMix {
+            volume,
+            mute: false,
+            solo: true,
+        };
+        assert_eq!(mix(3.0).bounded().volume, 1.0);
+        assert_eq!(mix(-1.0).bounded().volume, 0.0);
+        assert_eq!(mix(f32::NAN).bounded().volume, 1.0);
+        assert!(mix(0.4).bounded().solo);
+    }
+}
