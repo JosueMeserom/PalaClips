@@ -145,6 +145,7 @@ mod tests {
             [Sound::RecordingStarted, Sound::RecordingStopped]
         );
         assert_eq!(app.shell.last_tray(), Some(TrayState::default()));
+        assert_eq!(app.shell.icons(), [false, true, true, false]);
     }
 
     #[test]

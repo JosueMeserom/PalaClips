@@ -78,6 +78,7 @@ struct Seen {
     sounds: Vec<Sound>,
     trays: Vec<TrayState>,
     tray_language: Option<Language>,
+    icons: Vec<bool>,
     taken: Vec<String>,
     registered: Vec<String>,
     autostart_disabled: bool,
@@ -109,6 +110,10 @@ impl FakeShell {
 
     pub fn last_tray(&self) -> Option<TrayState> {
         self.with(|seen| seen.trays.last().copied())
+    }
+
+    pub fn icons(&self) -> Vec<bool> {
+        self.with(|seen| seen.icons.clone())
     }
 
     pub fn tray_language(&self) -> Option<Language> {
@@ -167,7 +172,9 @@ impl Shell for FakeShell {
         });
     }
 
-    fn refresh_tray_icon(&self, _recording: bool) {}
+    fn refresh_tray_icon(&self, recording: bool) {
+        self.with(|seen| seen.icons.push(recording));
+    }
 
     fn register_hotkey(&self, shortcut: &Shortcut) -> Result<(), String> {
         let keys = hotkeys::canonical(shortcut);
@@ -212,6 +219,17 @@ impl TestApp {
         .expect("settings");
         shell.clear();
         Self { core, shell, dir }
+    }
+
+    pub fn with_engine(name: &str) -> Self {
+        let app = Self::new(name);
+        app.core
+            .update(|settings| settings.engine.replay.arm_on_startup = false)
+            .expect("settings");
+        app.core.start_engine().expect("engine");
+        app.core.open_library().expect("library");
+        app.shell.clear();
+        app
     }
 
     pub fn clips_dir(&self) -> PathBuf {

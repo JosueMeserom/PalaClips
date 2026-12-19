@@ -147,6 +147,7 @@ impl AppCore {
 mod tests {
     use super::*;
     use crate::app::AppPaths;
+    use crate::hotkeys::HotkeyAction;
     use crate::testing::{FakeShell, Scratch, TestApp, write_clip};
 
     #[test]
@@ -235,24 +236,13 @@ mod tests {
         assert!(shell.events().is_empty());
     }
 
-    fn with_engine(name: &str) -> TestApp {
-        let app = TestApp::new(name);
-        app.core
-            .update(|settings| settings.engine.replay.arm_on_startup = false)
-            .expect("settings");
-        app.core.start_engine().expect("engine");
-        app.core.open_library().expect("library");
-        app.shell.clear();
-        app
-    }
-
     fn library_event(event: &AppEvent) -> bool {
         matches!(event, AppEvent::LibraryChanged(_))
     }
 
     #[test]
     fn a_new_clips_folder_or_quota_refreshes_the_library() {
-        let app = with_engine("storage-change");
+        let app = TestApp::with_engine("storage-change");
         app.core
             .set_config(serde_json::json!({ "storage": { "quota_gb": 5 } }))
             .expect("quota");
@@ -270,7 +260,7 @@ mod tests {
 
     #[test]
     fn a_new_language_reaches_the_track_names_and_the_tray_menu() {
-        let app = with_engine("language");
+        let app = TestApp::with_engine("language");
         let resolved = app
             .core
             .set_language(LanguageSetting::En)
@@ -285,7 +275,7 @@ mod tests {
 
     #[test]
     fn a_reset_restores_the_defaults_but_not_the_first_launch() {
-        let app = with_engine("reset");
+        let app = TestApp::with_engine("reset");
         let hotkeys = Hotkeys {
             save_replay: Some("Ctrl+Shift+S".to_owned()),
             toggle_replay: None,
@@ -334,6 +324,6 @@ mod tests {
     fn a_stopped_engine_is_reported_instead_of_ignored() {
         let app = TestApp::new("stopped-engine");
         assert!(matches!(app.core.engine(), Err(EngineError::Stopped)));
-        assert!(app.core.toggle_recording().is_err());
+        assert!(app.core.run(HotkeyAction::ToggleRecording).is_err());
     }
 }

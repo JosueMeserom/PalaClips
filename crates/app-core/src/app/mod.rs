@@ -16,10 +16,10 @@ use palaclips_engine::record::Journal;
 use palaclips_engine::{EngineError, diagnostic, migrate, paths};
 
 use crate::compress::CompressQueue;
-use crate::hotkeys::{self, HotkeyAction, Hotkeys, Shortcut};
+use crate::hotkeys::{HotkeyAction, Shortcut};
 use crate::settings::{self, Settings};
 use crate::shell::{AppEvent, Shell, TrayState};
-use crate::status::{AppStatus, TrackInfo, alert, hotkey_unavailable};
+use crate::status::{AppStatus, TrackInfo, alert};
 use crate::{explorer, internal_error};
 
 const MAX_PREVIEWS: usize = 12;
@@ -121,12 +121,7 @@ impl AppCore {
                 EngineError::UnsupportedWindowsBuild.localized(),
             ));
         }
-        let bindings = hotkeys::validate(&core.hotkeys())
-            .or_else(|_| hotkeys::validate(&Hotkeys::default()))
-            .unwrap_or_default();
-        for (_, shortcut) in core.register_hotkeys(&bindings) {
-            core.publish(hotkey_unavailable(&hotkeys::canonical(&shortcut)));
-        }
+        core.start_hotkeys();
         Ok(core)
     }
 
@@ -167,7 +162,7 @@ impl AppCore {
         (Arc::new(core), loaded.problem)
     }
 
-    fn start_engine(self: &Arc<Self>) -> palaclips_engine::Result<()> {
+    pub(crate) fn start_engine(self: &Arc<Self>) -> palaclips_engine::Result<()> {
         let mut config = self.config();
         config.audio.default_names = settings::default_names(self.language());
         let arm = config.replay.arm_on_startup;
@@ -252,22 +247,6 @@ impl AppCore {
                 clip_in_progress: status.clip_ends_at_ms.is_some(),
             })
             .unwrap_or_default()
-    }
-
-    pub fn toggle_recording(&self) -> palaclips_engine::Result<()> {
-        if self.state() == EngineState::Recording {
-            self.engine()?.stop_recording()
-        } else {
-            self.engine()?.start_recording()
-        }
-    }
-
-    pub(super) fn toggle_replay(&self) -> palaclips_engine::Result<()> {
-        if self.state() == EngineState::Idle {
-            self.engine()?.arm()
-        } else {
-            self.engine()?.disarm()
-        }
     }
 
     pub fn calibrate(&self) -> Result<Calibration, Localized> {

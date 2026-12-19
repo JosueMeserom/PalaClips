@@ -1,10 +1,55 @@
-use palaclips_engine::engine::EngineHandle;
-use palaclips_engine::events::Localized;
+use palaclips_engine::events::{EngineState, Localized};
 
 use super::AppCore;
 use crate::hotkeys::{self, HotkeyAction, Hotkeys, Shortcut};
+use crate::status::hotkey_unavailable;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Order {
+    SaveReplay,
+    StartRecording,
+    StopRecording,
+    Arm,
+    Disarm,
+}
+
+fn order(action: HotkeyAction, state: EngineState) -> Order {
+    match (action, state) {
+        (HotkeyAction::SaveReplay, _) => Order::SaveReplay,
+        (HotkeyAction::ToggleRecording, EngineState::Recording) => Order::StopRecording,
+        (HotkeyAction::ToggleRecording, _) => Order::StartRecording,
+        (HotkeyAction::ToggleReplay, EngineState::Idle) => Order::Arm,
+        (HotkeyAction::ToggleReplay, _) => Order::Disarm,
+    }
+}
 
 impl AppCore {
+    pub fn run(&self, action: HotkeyAction) -> palaclips_engine::Result<()> {
+        let engine = self.engine()?;
+        match order(action, self.state()) {
+            Order::SaveReplay => engine.save_replay(),
+            Order::StartRecording => engine.start_recording(),
+            Order::StopRecording => engine.stop_recording(),
+            Order::Arm => engine.arm(),
+            Order::Disarm => engine.disarm(),
+        }
+    }
+
+    fn usable_hotkeys(&self) -> Vec<(HotkeyAction, Shortcut)> {
+        hotkeys::validate(&self.hotkeys())
+            .inspect_err(|error| {
+                tracing::warn!(%error, "raccourcis enregistrés invalides, ceux par défaut les remplacent");
+            })
+            .or_else(|_| hotkeys::validate(&Hotkeys::default()))
+            .unwrap_or_default()
+    }
+
+    pub(super) fn start_hotkeys(&self) {
+        for (_, shortcut) in self.register_hotkeys(&self.usable_hotkeys()) {
+            self.publish(hotkey_unavailable(&hotkeys::canonical(&shortcut)));
+        }
+    }
+
     pub fn unavailable_hotkeys(&self) -> Vec<HotkeyAction> {
         self.unavailable
             .lock()
@@ -22,13 +67,10 @@ impl AppCore {
     }
 
     pub fn run_hotkey(&self, shortcut: &Shortcut) {
-        let result = match self.action_of(shortcut) {
-            Some(HotkeyAction::SaveReplay) => self.engine().and_then(EngineHandle::save_replay),
-            Some(HotkeyAction::ToggleRecording) => self.toggle_recording(),
-            Some(HotkeyAction::ToggleReplay) => self.toggle_replay(),
-            None => return,
+        let Some(action) = self.action_of(shortcut) else {
+            return;
         };
-        if let Err(error) = result {
+        if let Err(error) = self.run(action) {
             tracing::warn!(%error, "action du raccourci impossible");
         }
     }
@@ -70,13 +112,12 @@ impl AppCore {
 
     pub fn resume_hotkeys(&self) {
         self.suspend_hotkeys();
-        let bindings = hotkeys::validate(&self.hotkeys()).unwrap_or_default();
-        self.register_hotkeys(&bindings);
+        self.register_hotkeys(&self.usable_hotkeys());
     }
 
     pub fn set_hotkeys(&self, wanted: &Hotkeys) -> Result<(), Localized> {
         let bindings = hotkeys::validate(wanted)?;
-        let previous = hotkeys::validate(&self.hotkeys()).unwrap_or_default();
+        let previous = self.usable_hotkeys();
         self.suspend_hotkeys();
         let failed = self.register_hotkeys(&bindings);
         if !failed.is_empty() {
@@ -99,6 +140,8 @@ impl AppCore {
 
 #[cfg(test)]
 mod tests {
+    use palaclips_engine::events::EngineEvent;
+
     use super::*;
     use crate::AppEvent;
     use crate::app::AppPaths;
@@ -182,6 +225,65 @@ mod tests {
         assert_eq!(app.core.action_of(&other[0].1), None);
         app.core.suspend_hotkeys();
         assert_eq!(app.core.action_of(&bindings[0].1), None);
+    }
+
+    #[test]
+    fn a_shortcut_starts_or_stops_depending_on_what_runs() {
+        use EngineState::{Idle, Recording, ReplayArmed};
+        for (action, state, expected) in [
+            (HotkeyAction::SaveReplay, Idle, Order::SaveReplay),
+            (HotkeyAction::SaveReplay, Recording, Order::SaveReplay),
+            (HotkeyAction::ToggleRecording, Idle, Order::StartRecording),
+            (
+                HotkeyAction::ToggleRecording,
+                ReplayArmed,
+                Order::StartRecording,
+            ),
+            (
+                HotkeyAction::ToggleRecording,
+                Recording,
+                Order::StopRecording,
+            ),
+            (HotkeyAction::ToggleReplay, Idle, Order::Arm),
+            (HotkeyAction::ToggleReplay, ReplayArmed, Order::Disarm),
+        ] {
+            assert_eq!(order(action, state), expected, "{action:?} {state:?}");
+        }
+    }
+
+    #[test]
+    fn the_save_shortcut_reaches_the_engine() {
+        let app = TestApp::with_engine("save-shortcut");
+        app.core.start_hotkeys();
+        let save = hotkeys::validate(&Hotkeys::default()).expect("defaults")[0];
+        assert_eq!(save.0, HotkeyAction::SaveReplay);
+        app.core.run_hotkey(&save.1);
+        app.shell.wait_for(|event| {
+            matches!(event, AppEvent::Engine(EngineEvent::Alert { text, .. }) if text.code == "clip_save_failed")
+        });
+    }
+
+    #[test]
+    fn saved_shortcuts_that_make_no_sense_never_leave_the_app_without_any() {
+        let app = TestApp::new("invalid-hotkeys");
+        app.core
+            .update(|settings| settings.hotkeys = hotkeys("Banane+F10"))
+            .expect("settings");
+        let defaults = ["Alt+F10", "Ctrl+Alt+F10", "Ctrl+Alt+F9"];
+        app.core.start_hotkeys();
+        assert_eq!(app.shell.registered(), defaults);
+        app.core.resume_hotkeys();
+        assert_eq!(app.shell.registered(), defaults);
+    }
+
+    #[test]
+    fn a_shortcut_taken_at_launch_is_reported() {
+        let app = TestApp::new("taken-at-launch");
+        app.shell.take_shortcut("Alt+F10");
+        app.core.start_hotkeys();
+        let alerts = app.core.status().expect("status").alerts;
+        assert_eq!(alerts.len(), 1);
+        assert_eq!(alerts[0].text.code, "hotkey_unavailable");
     }
 
     #[test]

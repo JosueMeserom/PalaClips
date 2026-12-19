@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use palaclips_app_core::hotkeys::HotkeyAction;
 use palaclips_app_core::i18n::{self, Language};
 use palaclips_app_core::{AppCore, TrayState};
 use tauri::Manager;
@@ -125,7 +126,7 @@ fn run_action(core: &AppCore, action: &str) -> palaclips_engine::Result<()> {
     match action {
         "save" => core.engine()?.save_replay(),
         "finish" => core.engine()?.finish_clip(),
-        "record" => core.toggle_recording(),
+        "record" => core.run(HotkeyAction::ToggleRecording),
         "arm" => core.engine()?.arm(),
         _ => core.engine()?.disarm(),
     }
