@@ -1,3 +1,4 @@
+pub mod config_patch;
 pub mod destination;
 pub mod drafts;
 pub mod format;

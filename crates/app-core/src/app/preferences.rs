@@ -167,6 +167,20 @@ mod tests {
     }
 
     #[test]
+    fn every_reader_sees_the_config_changed_elsewhere() {
+        let app = TestApp::new("config-readers");
+        let opened = app.core.config();
+        app.core
+            .update(|settings| settings.engine.replay.duration_secs += 60)
+            .expect("duration");
+        let read = app.core.config();
+        assert_eq!(read.replay.duration_secs, opened.replay.duration_secs + 60);
+        assert!(
+            matches!(&app.shell.events()[..], [AppEvent::ConfigChanged(config)] if **config == read)
+        );
+    }
+
+    #[test]
     fn finishing_the_first_launch_is_remembered() {
         let app = TestApp::new("onboarding");
         assert!(app.core.onboarding_needed());
