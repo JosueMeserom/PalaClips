@@ -44,6 +44,8 @@ impl TrackMix {
     }
 }
 
+const LIBRARY_ALERTS: [&str; 2] = ["library_failed", "clips_folder_unreachable"];
+
 #[derive(Debug, Clone, Serialize)]
 pub struct LibraryChange {
     pub removed: Vec<String>,
@@ -96,6 +98,13 @@ impl AppCore {
 
     fn library_unavailable(&self, root: Option<&Path>, error: Localized) {
         if self.clips_root().ok().as_deref() == root {
+            let error = if LIBRARY_ALERTS.contains(&error.code) {
+                error
+            } else {
+                let detail = error.params.get("detail").cloned();
+                Localized::new("library_failed")
+                    .with("detail", detail.unwrap_or_else(|| error.code.into()))
+            };
             self.publish(alert(Severity::Warning, error));
             self.emit_library(&[]);
         }
@@ -136,7 +145,7 @@ impl AppCore {
         if let Ok(mut current) = self.library_watch.lock() {
             *current = Some(watching);
         }
-        for code in ["library_failed", "clips_folder_unreachable"] {
+        for code in LIBRARY_ALERTS {
             self.clear_alert(code);
         }
         Ok(())
@@ -475,6 +484,51 @@ mod tests {
         app.core
             .library_unavailable(Some(&app.clips_dir()), error());
         assert_eq!(app.core.status().expect("status").alerts.len(), 1);
+    }
+
+    #[test]
+    fn a_library_that_does_not_load_is_reported_until_it_does() {
+        let app = TestApp::new("library-failed");
+        let alerts = || -> Vec<&str> {
+            let status = app.core.status().expect("status");
+            status.alerts.iter().map(|alert| alert.text.code).collect()
+        };
+        let db = app.dir.join("library.db");
+        std::fs::write(&db, "not a database, only some text".repeat(100)).expect("write");
+        app.core.reload_library();
+        assert_eq!(alerts(), ["library_failed"]);
+        assert!(
+            app.shell
+                .events()
+                .iter()
+                .any(|event| matches!(event, AppEvent::LibraryChanged(_)))
+        );
+
+        std::fs::remove_file(&db).expect("remove");
+        app.core.reload_library();
+        assert!(alerts().is_empty());
+
+        let refused = palaclips_engine::EngineError::Io(std::io::Error::other("refused"));
+        app.core
+            .library_unavailable(Some(&app.clips_dir()), refused.localized());
+        assert_eq!(alerts(), ["library_failed"]);
+        app.core.reload_library();
+        assert!(alerts().is_empty());
+    }
+
+    #[test]
+    fn a_clip_copied_into_the_folder_shows_up_by_itself() {
+        let app = TestApp::new("watched");
+        app.core.open_library().expect("library");
+        app.shell.clear();
+        let clip = text(&app.video_clip("copied"));
+        app.shell.wait_for(|event| {
+            matches!(event, AppEvent::LibraryChanged(_))
+                && app
+                    .core
+                    .list_clips(&ClipQuery::default())
+                    .is_ok_and(|clips| clips.iter().any(|known| known.path == clip))
+        });
     }
 
     #[test]
