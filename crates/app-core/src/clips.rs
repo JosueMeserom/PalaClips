@@ -242,12 +242,7 @@ impl AppCore {
 
     pub fn track_peaks(&self, path: &str) -> Result<Vec<u8>, Localized> {
         let path = PathBuf::from(path);
-        let cache = self.track_cache()?;
-        let inside = path.starts_with(cache.dir())
-            && !path
-                .components()
-                .any(|component| matches!(component, Component::ParentDir));
-        if !inside {
+        if climbs(&path) || !path.starts_with(self.track_cache()?.dir()) {
             return Err(Localized::new("clip_unknown"));
         }
         Ok(track_peaks(&path)?)
@@ -270,10 +265,7 @@ impl AppCore {
     }
 
     pub fn may_serve(&self, path: &Path) -> bool {
-        if path
-            .components()
-            .any(|component| matches!(component, Component::ParentDir))
-        {
+        if climbs(path) {
             return false;
         }
         let cached = self
@@ -297,6 +289,11 @@ impl AppCore {
             })
         })
     }
+}
+
+fn climbs(path: &Path) -> bool {
+    path.components()
+        .any(|component| matches!(component, Component::ParentDir))
 }
 
 #[cfg(test)]
