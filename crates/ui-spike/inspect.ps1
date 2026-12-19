@@ -100,7 +100,7 @@ function Show-Tree([string]$Label) {
         $pattern = $null
         if ($element.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$pattern)) { $value = $pattern.Current.Value }
         $current = $element.Current
-        Write-Journal ("  {0} « {1} » valeur « {2} » focus {3} [{4}]" -f ($current.ControlType.ProgrammaticName -replace "ControlType.", ""), $current.Name, $value, $current.IsKeyboardFocusable, ($patterns -join ", "))
+        Write-Journal ("  {0} '{1}' valeur '{2}' focus {3} [{4}]" -f ($current.ControlType.ProgrammaticName -replace "ControlType.", ""), $current.Name, $value, $current.IsKeyboardFocusable, ($patterns -join ", "))
     }
 }
 
