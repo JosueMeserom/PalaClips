@@ -13,8 +13,8 @@ use windows::Win32::Graphics::Direct3D11::{
     ID3D11VideoContext1, ID3D11VideoDevice, ID3D11VideoProcessor, ID3D11VideoProcessorEnumerator,
 };
 use windows::Win32::Graphics::Dxgi::Common::{
-    DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709, DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P709,
-    DXGI_RATIONAL,
+    DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709, DXGI_COLOR_SPACE_TYPE,
+    DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P709, DXGI_RATIONAL,
 };
 use windows::core::Interface;
 
@@ -82,6 +82,27 @@ pub struct GpuConverter {
 
 impl GpuConverter {
     pub fn new(device: &ID3D11Device, input: Size, output: Size, fps: u32) -> Result<Self> {
+        let spaces = (
+            DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709,
+            DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P709,
+        );
+        Self::between(device, (input, output), fps, spaces)
+    }
+
+    pub fn to_screen(device: &ID3D11Device, input: Size, output: Size, fps: u32) -> Result<Self> {
+        let spaces = (
+            DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P709,
+            DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709,
+        );
+        Self::between(device, (input, output), fps, spaces)
+    }
+
+    fn between(
+        device: &ID3D11Device,
+        (input, output): (Size, Size),
+        fps: u32,
+        (from, to): (DXGI_COLOR_SPACE_TYPE, DXGI_COLOR_SPACE_TYPE),
+    ) -> Result<Self> {
         let video_device: ID3D11VideoDevice = device.cast().map_err(gpu_error)?;
         // SAFETY: GetImmediateContext has no preconditions on a valid device.
         let context: ID3D11DeviceContext =
@@ -136,15 +157,8 @@ impl GpuConverter {
                 D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE,
             );
             video_context.VideoProcessorSetStreamAutoProcessingMode(&processor, 0, false);
-            video_context.VideoProcessorSetStreamColorSpace1(
-                &processor,
-                0,
-                DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709,
-            );
-            video_context.VideoProcessorSetOutputColorSpace1(
-                &processor,
-                DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P709,
-            );
+            video_context.VideoProcessorSetStreamColorSpace1(&processor, 0, from);
+            video_context.VideoProcessorSetOutputColorSpace1(&processor, to);
             video_context.VideoProcessorSetOutputBackgroundColor(&processor, false, &black);
             video_context.VideoProcessorSetStreamSourceRect(&processor, 0, true, Some(&source));
             video_context.VideoProcessorSetStreamDestRect(&processor, 0, true, Some(&destination));
@@ -173,13 +187,21 @@ impl GpuConverter {
         output: &ID3D11Texture2D,
         output_index: u32,
     ) -> Result<()> {
+        self.convert_slice((input, 0), (output, output_index))
+    }
+
+    pub fn convert_slice(
+        &self,
+        (input, input_index): (&ID3D11Texture2D, u32),
+        (output, output_index): (&ID3D11Texture2D, u32),
+    ) -> Result<()> {
         let input_desc = D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC {
             FourCC: 0,
             ViewDimension: D3D11_VPIV_DIMENSION_TEXTURE2D,
             Anonymous: D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC_0 {
                 Texture2D: D3D11_TEX2D_VPIV {
                     MipSlice: 0,
-                    ArraySlice: 0,
+                    ArraySlice: input_index,
                 },
             },
         };

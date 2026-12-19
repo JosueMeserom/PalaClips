@@ -338,7 +338,7 @@ pub(super) mod tests {
 
     const RED_BT709_LIMITED: (u8, u8, u8) = (63, 102, 240);
 
-    pub(in crate::encode) fn warp_device() -> ID3D11Device {
+    pub(crate) fn warp_device() -> ID3D11Device {
         let mut device = None;
         for flags in [
             D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT,
