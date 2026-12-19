@@ -146,7 +146,8 @@ impl AppCore {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::TestApp;
+    use crate::app::AppPaths;
+    use crate::testing::{FakeShell, Scratch, TestApp};
 
     #[test]
     fn a_change_is_saved_and_only_announced_when_the_engine_settings_moved() {
@@ -178,6 +179,42 @@ mod tests {
         assert!(
             matches!(&app.shell.events()[..], [AppEvent::ConfigChanged(config)] if **config == read)
         );
+    }
+
+    #[test]
+    fn an_invalid_change_is_refused_and_changes_nothing() {
+        let app = TestApp::new("invalid-patch");
+        let path = app.dir.join("settings.json");
+        let saved = std::fs::read_to_string(&path).expect("saved");
+        let before = app.core.config();
+        for patch in [
+            serde_json::json!({ "storage": { "clips_dir": "relative" } }),
+            serde_json::json!({ "replay": { "duration_secs": "long" } }),
+        ] {
+            let refused = app.core.set_config(patch).expect_err("refused");
+            assert_ne!(refused.code, "engine_stopped");
+            assert_eq!(app.core.config(), before);
+            assert_eq!(std::fs::read_to_string(&path).expect("saved"), saved);
+        }
+        assert!(app.shell.events().is_empty());
+    }
+
+    #[test]
+    fn settings_of_a_newer_version_are_never_written_over() {
+        let dir = Scratch::new("newer-settings");
+        let path = dir.join("settings.json");
+        let newer = r#"{ "schema_version": 99, "engine": {} }"#;
+        std::fs::write(&path, newer).expect("write");
+        let shell = FakeShell::default();
+        let (core, problem) =
+            AppCore::load(Box::new(shell.clone()), AppPaths::Inside(dir.to_path_buf()));
+        assert!(problem.is_some());
+        let refused = core
+            .update(|settings| settings.engine.replay.duration_secs += 60)
+            .expect_err("read only");
+        assert_eq!(refused.code, "settings_read_only");
+        assert_eq!(std::fs::read_to_string(&path).expect("read"), newer);
+        assert!(shell.events().is_empty());
     }
 
     #[test]

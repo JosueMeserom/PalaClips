@@ -208,6 +208,16 @@ mod tests {
     }
 
     #[test]
+    fn plurals_follow_the_language() {
+        let expected = expected();
+        for (language, name) in LANGUAGES {
+            check(&expected[name]["plurals"], |input| {
+                phrase(language, "time.minutesAgo", &[("count", input[0].clone())])
+            });
+        }
+    }
+
+    #[test]
     fn levels_are_shown_in_decibels_down_to_silence() {
         let expected = expected();
         for case in expected["decibels"].as_array().expect("decibels") {

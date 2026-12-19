@@ -12,14 +12,17 @@ impl AppCore {
             .unwrap_or_default()
     }
 
-    pub fn run_hotkey(&self, shortcut: &Shortcut) {
-        let action = self.shortcuts.lock().ok().and_then(|shortcuts| {
+    fn action_of(&self, shortcut: &Shortcut) -> Option<HotkeyAction> {
+        self.shortcuts.lock().ok().and_then(|shortcuts| {
             shortcuts
                 .iter()
                 .find(|(_, registered)| registered == shortcut)
                 .map(|(action, _)| *action)
-        });
-        let result = match action {
+        })
+    }
+
+    pub fn run_hotkey(&self, shortcut: &Shortcut) {
+        let result = match self.action_of(shortcut) {
             Some(HotkeyAction::SaveReplay) => self.engine().and_then(EngineHandle::save_replay),
             Some(HotkeyAction::ToggleRecording) => self.toggle_recording(),
             Some(HotkeyAction::ToggleReplay) => self.toggle_replay(),
@@ -143,6 +146,21 @@ mod tests {
         let before = app.shell.registered();
         assert!(app.core.set_hotkeys(&hotkeys("Alt+F4")).is_err());
         assert_eq!(app.shell.registered(), before);
+    }
+
+    #[test]
+    fn each_shortcut_leads_to_its_own_action_until_it_is_suspended() {
+        let app = TestApp::new("hotkey-actions");
+        app.core.resume_hotkeys();
+        let bindings = hotkeys::validate(&Hotkeys::default()).expect("defaults");
+        assert_eq!(bindings.len(), 3);
+        for (action, shortcut) in &bindings {
+            assert_eq!(app.core.action_of(shortcut), Some(*action));
+        }
+        let other = hotkeys::validate(&hotkeys("Ctrl+Shift+S")).expect("other");
+        assert_eq!(app.core.action_of(&other[0].1), None);
+        app.core.suspend_hotkeys();
+        assert_eq!(app.core.action_of(&bindings[0].1), None);
     }
 
     #[test]

@@ -272,8 +272,11 @@ mod tests {
             "restart-cases.json base must be EngineConfig::default(): {defaults}"
         );
         for case in cases["cases"].as_array().expect("cases") {
-            let before = patched(&EngineConfig::default(), case["before"].clone())
-                .unwrap_or_else(|_| EngineConfig::default());
+            let before = case
+                .get("before")
+                .map_or_else(EngineConfig::default, |before| {
+                    patched(&EngineConfig::default(), before.clone()).expect("before")
+                });
             let after = patched(&before, case["after"].clone()).expect("after");
             assert_eq!(
                 palaclips_engine::engine::needs_restart(&before, &after),

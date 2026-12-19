@@ -83,7 +83,7 @@ mod tests {
         ("Discord", 1),
         ("Spotify", 7),
         ("Mozilla Firefox", 10),
-        ("Écoute 🎧 zoé", 4),
+        ("Écoute \u{1F3A7} zoé", 4),
     ];
 
     #[test]
