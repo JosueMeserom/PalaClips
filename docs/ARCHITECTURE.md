@@ -67,6 +67,7 @@ Modules du moteur (`crates/engine/src/`) :
 | `paths` | Dossiers connus (Vidéos, LocalAppData), nom des clips, mémoire du processus | 4 (fait) |
 | `record` | Enregistrement manuel, découpage, récupération après crash | 6 |
 | `library` | Index des clips (SQLite), miniatures, surveillance du dossier, quota | 6 |
+| `decode` | Ouverture d'un fichier et décodage FFmpeg communs à `library` et à `player` | v2.0 (fait) |
 | `player` | Lecteur de clips natif (`Player`) : image par D3D11VA ou par le processeur, toutes les pistes mélangées, déplacement exact ; utilisé par la CLI, pas encore par l'app | v2.0 (fait) |
 | `engine` | `Engine` / `EngineHandle` : orchestration, threads, cycle de vie | 4 (fait) / 5 |
 
@@ -337,7 +338,12 @@ l'ouverture, les déplacements et la mémoire.
 - Aucun fichier temporaire : les pistes sont décodées en mémoire au fil de la lecture.
 - Une seule image attend sur la carte graphique à la fois (`Backlog`). Sans cette limite, le pilote
   Intel gardait plus de 100 Mo de travail en attente pendant les déplacements.
-- `Event::Failed` : le lecteur ne se répare pas, l'appelant le rouvre.
+- Fichier abîmé : un paquet audio illisible devient du silence, une image illisible est passée ; 120
+  paquets vidéo illisibles de suite arrêtent la lecture.
+- Sortie audio perdue ou bloquée plus d'une seconde : le lecteur en rouvre une. S'il n'en trouve pas,
+  il continue sans son, émet `Event::Audible(false)` et réessaie toutes les 3 s pendant la lecture.
+- `Event::Failed` (fichier illisible, écran perdu, fil arrêté) est définitif et n'arrive qu'une fois :
+  le son et l'horloge s'arrêtent, l'appelant ouvre un nouveau lecteur.
 
 ## 6. IPC (contrat)
 
