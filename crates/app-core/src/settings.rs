@@ -118,7 +118,13 @@ pub fn load(path: &Path) -> Loaded {
                 problem: None,
             };
         }
-        Err(error) => return unreadable(path, &error.to_string()),
+        Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {
+            return unreadable(path, &error.to_string());
+        }
+        Err(error) => {
+            tracing::warn!(%error, path = %path.display(), "réglages non lus, fichier laissé intact");
+            return untouched(&error.to_string());
+        }
     };
     let value: Value = match serde_json::from_str(&text) {
         Ok(value) => value,
@@ -165,23 +171,33 @@ pub fn load(path: &Path) -> Loaded {
 
 fn unreadable(path: &Path, reason: &str) -> Loaded {
     let backup = path.with_extension("json.bak");
-    let kept = std::fs::rename(path, &backup)
-        .inspect_err(|error| tracing::warn!(%error, "réglages illisibles non mis de côté"))
-        .is_ok();
+    if let Err(error) = std::fs::rename(path, &backup) {
+        tracing::warn!(%error, reason, path = %path.display(), "réglages illisibles non mis de côté");
+        return untouched(reason);
+    }
     tracing::warn!(reason, path = %path.display(), "réglages illisibles, réinitialisés");
     Loaded {
         settings: Settings {
             onboarded: true,
             ..Settings::default()
         },
-        writable: kept,
-        problem: Some(if kept {
+        writable: true,
+        problem: Some(
             Localized::new("settings_unreadable_kept")
                 .with("detail", reason)
-                .with("backup", backup.display().to_string())
-        } else {
-            Localized::new("settings_unreadable").with("detail", reason)
-        }),
+                .with("backup", backup.display().to_string()),
+        ),
+    }
+}
+
+fn untouched(reason: &str) -> Loaded {
+    Loaded {
+        settings: Settings {
+            onboarded: true,
+            ..Settings::default()
+        },
+        writable: false,
+        problem: Some(Localized::new("settings_unreadable").with("detail", reason)),
     }
 }
 
@@ -414,19 +430,24 @@ mod tests {
 
     #[test]
     fn settings_locked_by_another_program_are_never_written_over() {
-        let path = scratch("locked");
-        std::fs::write(&path, "{}").expect("write");
-        let lock = std::fs::OpenOptions::new()
-            .read(true)
-            .share_mode(0)
-            .open(&path)
-            .expect("lock");
-        let loaded = load(&path);
-        assert!(!loaded.writable);
-        assert_eq!(loaded.problem.expect("problem").code, "settings_unreadable");
-        drop(lock);
-        assert!(load(&path).writable);
-        assert!(!path.with_extension("json.bak").exists());
+        const NOTHING: u32 = 0;
+        const FILE_SHARE_DELETE: u32 = 4;
+        for shared in [NOTHING, FILE_SHARE_DELETE] {
+            let path = scratch("locked");
+            std::fs::write(&path, "{}").expect("write");
+            let lock = std::fs::OpenOptions::new()
+                .read(true)
+                .share_mode(shared)
+                .open(&path)
+                .expect("lock");
+            let loaded = load(&path);
+            assert!(!loaded.writable);
+            assert_eq!(loaded.problem.expect("problem").code, "settings_unreadable");
+            drop(lock);
+            assert!(path.exists());
+            assert!(load(&path).problem.is_none());
+            assert!(!path.with_extension("json.bak").exists());
+        }
     }
 
     #[test]
