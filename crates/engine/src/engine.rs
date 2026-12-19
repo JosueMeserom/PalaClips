@@ -124,11 +124,15 @@ impl std::fmt::Debug for EngineHandle {
 
 impl Engine {
     pub fn start(config: EngineConfig) -> Result<Self> {
+        Self::start_with_journal(config, Journal::open_default().ok())
+    }
+
+    pub fn start_with_journal(config: EngineConfig, journal: Option<Journal>) -> Result<Self> {
         config.validate()?;
         let (commands, command_rx) = bounded(COMMAND_QUEUE);
         let (event_tx, events) = bounded(EVENT_QUEUE);
         let own_commands = commands.clone();
-        if let Ok(journal) = Journal::open_default()
+        if let Some(journal) = journal
             && !journal.entries().is_empty()
         {
             let recovered = event_tx.clone();

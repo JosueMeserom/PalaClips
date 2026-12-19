@@ -1,7 +1,7 @@
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use palaclips_app_core::AppCore;
+use palaclips_app_core::media::Refused;
 use tauri::Manager;
 
 pub const MEDIA_SCHEME: &str = "palaclips";
@@ -36,13 +36,11 @@ fn media_response(
     use std::io::{Read, Seek, SeekFrom};
     use tauri::http::{StatusCode, header};
 
-    let Some(path) = percent_decode(request.uri().path().trim_start_matches('/')) else {
-        return status(StatusCode::BAD_REQUEST);
+    let path = match core.served_file(request.uri().path()) {
+        Ok(path) => path,
+        Err(Refused::Malformed) => return status(StatusCode::BAD_REQUEST),
+        Err(Refused::Unknown) => return status(StatusCode::FORBIDDEN),
     };
-    let path = PathBuf::from(path);
-    if !core.may_serve(&path) {
-        return status(StatusCode::FORBIDDEN);
-    }
     let mut file = match std::fs::File::open(&path) {
         Ok(file) => file,
         Err(error) => {
@@ -50,7 +48,13 @@ fn media_response(
             return status(StatusCode::NOT_FOUND);
         }
     };
-    let length = file.metadata().map(|meta| meta.len()).unwrap_or(0);
+    let length = match file.metadata() {
+        Ok(metadata) => metadata.len(),
+        Err(error) => {
+            tracing::warn!(%error, file = %path.display(), "taille du fichier inconnue");
+            return status(StatusCode::INTERNAL_SERVER_ERROR);
+        }
+    };
     let range = request
         .headers()
         .get(header::RANGE)
@@ -63,7 +67,11 @@ fn media_response(
             .unwrap_or_default();
     };
     let mut body = vec![0; (end - start + 1) as usize];
-    if file.seek(SeekFrom::Start(start)).is_err() || file.read_exact(&mut body).is_err() {
+    let read = file
+        .seek(SeekFrom::Start(start))
+        .and_then(|_| file.read_exact(&mut body));
+    if let Err(error) = read {
+        tracing::warn!(%error, file = %path.display(), "lecture interrompue");
         return status(StatusCode::INTERNAL_SERVER_ERROR);
     }
     let mime = if path
@@ -108,23 +116,6 @@ fn byte_range(header: Option<&str>, length: u64, chunk: u64) -> Option<(u64, u64
     (start <= end && start < length).then(|| (start, end.min(start + chunk - 1)))
 }
 
-fn percent_decode(text: &str) -> Option<String> {
-    let bytes = text.as_bytes();
-    let mut decoded = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        if bytes[index] == b'%' {
-            let hex = std::str::from_utf8(bytes.get(index + 1..index + 3)?).ok()?;
-            decoded.push(u8::from_str_radix(hex, 16).ok()?);
-            index += 3;
-        } else {
-            decoded.push(bytes[index]);
-            index += 1;
-        }
-    }
-    String::from_utf8(decoded).ok()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -151,14 +142,5 @@ mod tests {
         assert_eq!(byte_range(Some("bytes=10000-"), 10_000, 4_096), None);
         assert_eq!(byte_range(Some("bytes=abc"), 10_000, 4_096), None);
         assert_eq!(byte_range(Some("bytes=0-"), 0, 4_096), None);
-    }
-
-    #[test]
-    fn encoded_windows_paths_are_decoded() {
-        assert_eq!(
-            percent_decode("C%3A%5CVid%C3%A9os%5CPalaClips%5Cclip%20un.mp4").as_deref(),
-            Some("C:\\Vidéos\\PalaClips\\clip un.mp4")
-        );
-        assert_eq!(percent_decode("%ZZ"), None);
     }
 }

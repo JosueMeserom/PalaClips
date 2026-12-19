@@ -147,7 +147,7 @@ impl AppCore {
 mod tests {
     use super::*;
     use crate::app::AppPaths;
-    use crate::testing::{FakeShell, Scratch, TestApp};
+    use crate::testing::{FakeShell, Scratch, TestApp, write_clip};
 
     #[test]
     fn a_change_is_saved_and_only_announced_when_the_engine_settings_moved() {
@@ -215,6 +215,62 @@ mod tests {
         assert_eq!(refused.code, "settings_read_only");
         assert_eq!(std::fs::read_to_string(&path).expect("read"), newer);
         assert!(shell.events().is_empty());
+    }
+
+    fn with_engine(name: &str) -> TestApp {
+        let app = TestApp::new(name);
+        app.core
+            .update(|settings| settings.engine.replay.arm_on_startup = false)
+            .expect("settings");
+        app.core.start_engine().expect("engine");
+        app.core.open_library().expect("library");
+        app.shell.clear();
+        app
+    }
+
+    fn library_event(event: &AppEvent) -> bool {
+        matches!(event, AppEvent::LibraryChanged(_))
+    }
+
+    #[test]
+    fn a_new_clips_folder_or_quota_refreshes_the_library() {
+        let app = with_engine("storage-change");
+        app.core
+            .set_config(serde_json::json!({ "storage": { "quota_gb": 5 } }))
+            .expect("quota");
+        assert!(app.shell.events().iter().any(library_event));
+
+        app.shell.clear();
+        let moved = app.dir.join("moved");
+        write_clip(&moved.join("Jeu").join("Jeu_a.mp4"));
+        app.core
+            .set_config(serde_json::json!({ "storage": { "clips_dir": moved } }))
+            .expect("folder");
+        app.shell.wait_for(library_event);
+        assert_eq!(app.core.clip_games().expect("games"), ["Jeu"]);
+    }
+
+    #[test]
+    fn a_reset_restores_the_defaults_but_not_the_first_launch() {
+        let app = with_engine("reset");
+        app.core
+            .update(|settings| {
+                settings.onboarded = true;
+                settings.theme = Theme::Light;
+                settings.language = LanguageSetting::En;
+            })
+            .expect("settings");
+        app.shell.clear();
+        app.core.reset().expect("reset");
+        app.shell.wait_for(library_event);
+        assert!(!app.core.onboarding_needed());
+        let (theme, language) = app
+            .core
+            .read(|settings| (settings.theme, settings.language));
+        assert_eq!(theme, Settings::default().theme);
+        assert_eq!(language, Settings::default().language);
+        assert_eq!(app.core.config().storage.clips_dir, None);
+        assert!(app.shell.autostart_disabled());
     }
 
     #[test]

@@ -6,6 +6,7 @@ mod explorer;
 pub mod export;
 pub mod hotkeys;
 pub mod i18n;
+pub mod media;
 mod react;
 pub mod settings;
 mod shell;

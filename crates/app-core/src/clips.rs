@@ -85,6 +85,8 @@ impl AppCore {
     fn reload_library(self: &Arc<Self>) {
         if let Err(error) = self.open_library() {
             tracing::warn!(%error, "bibliothèque des clips indisponible");
+            self.publish(alert(Severity::Warning, error));
+            self.emit_library(&[]);
         }
     }
 
@@ -98,6 +100,7 @@ impl AppCore {
                     *library = Some(Library::open(
                         &self.paths.library_db()?,
                         root.clone(),
+                        self.paths.thumbnails()?,
                         self.paths.recordings(),
                     )?)
                 }
@@ -264,7 +267,7 @@ impl AppCore {
         cache.clone().ok_or_else(internal_error)
     }
 
-    pub fn may_serve(&self, path: &Path) -> bool {
+    pub(crate) fn may_serve(&self, path: &Path) -> bool {
         if climbs(path) {
             return false;
         }
@@ -298,6 +301,8 @@ fn climbs(path: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use palaclips_engine::events::EngineEvent;
+
     use super::*;
     use crate::testing::{TestApp, write_clip};
 
@@ -387,6 +392,37 @@ mod tests {
     }
 
     #[test]
+    fn a_clips_folder_out_of_reach_is_reported_and_its_clips_are_kept() {
+        let app = TestApp::new("folder-out-of-reach");
+        let clip = app.clip("kept");
+        app.core.open_library().expect("library");
+        let root = app.core.clips_root().expect("root");
+        let away = app.dir.join("away");
+        *app.core.library_watch.lock().expect("watch") = None;
+        std::fs::rename(&root, &away).expect("move away");
+        std::fs::write(&root, b"").expect("block the folder");
+        app.shell.clear();
+
+        app.core.reload_library();
+
+        let events = app.shell.events();
+        assert!(events.iter().any(|event| matches!(
+            event,
+            AppEvent::Engine(EngineEvent::Alert { text, .. }) if text.code == "library_failed"
+        )));
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, AppEvent::LibraryChanged(_)))
+        );
+        assert!(
+            app.core
+                .with_library(|library| library.contains(&clip))
+                .expect("contains")
+        );
+    }
+
+    #[test]
     fn a_clip_deleted_outside_the_app_leaves_the_library() {
         let app = TestApp::new("vanished");
         let clip = app.clip("vanished");
@@ -396,6 +432,17 @@ mod tests {
         assert_eq!(code(app.core.get_clip(&text(&clip))), "file_missing");
         assert_eq!(app.shell.removed_clips(), [text(&clip)]);
         assert_eq!(code(app.core.get_clip(&text(&clip))), "clip_unknown");
+    }
+
+    #[test]
+    fn a_recording_in_progress_is_not_listed() {
+        let app = TestApp::new("recording-in-progress");
+        let clip = app.clip("in-progress");
+        let journal = app.core.paths.recordings().expect("journal");
+        journal.add(&clip).expect("add");
+        app.core.open_library().expect("library");
+        let listed = app.core.list_clips(&ClipQuery::default());
+        assert!(listed.expect("clips").is_empty());
     }
 
     #[test]

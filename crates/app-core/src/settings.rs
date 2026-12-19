@@ -165,14 +165,16 @@ pub fn load(path: &Path) -> Loaded {
 
 fn unreadable(path: &Path, reason: &str) -> Loaded {
     let backup = path.with_extension("json.bak");
-    let kept = std::fs::rename(path, &backup).is_ok();
+    let kept = std::fs::rename(path, &backup)
+        .inspect_err(|error| tracing::warn!(%error, "réglages illisibles non mis de côté"))
+        .is_ok();
     tracing::warn!(reason, path = %path.display(), "réglages illisibles, réinitialisés");
     Loaded {
         settings: Settings {
             onboarded: true,
             ..Settings::default()
         },
-        writable: true,
+        writable: kept,
         problem: Some(if kept {
             Localized::new("settings_unreadable_kept")
                 .with("detail", reason)
@@ -214,6 +216,8 @@ pub fn save(path: &Path, settings: &Settings) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::os::windows::fs::OpenOptionsExt;
+
     use super::*;
 
     fn scratch(name: &str) -> PathBuf {
@@ -406,6 +410,23 @@ mod tests {
         assert!(loaded.problem.is_some());
         assert!(path.with_extension("json.bak").exists());
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn settings_locked_by_another_program_are_never_written_over() {
+        let path = scratch("locked");
+        std::fs::write(&path, "{}").expect("write");
+        let lock = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&path)
+            .expect("lock");
+        let loaded = load(&path);
+        assert!(!loaded.writable);
+        assert_eq!(loaded.problem.expect("problem").code, "settings_unreadable");
+        drop(lock);
+        assert!(load(&path).writable);
+        assert!(!path.with_extension("json.bak").exists());
     }
 
     #[test]

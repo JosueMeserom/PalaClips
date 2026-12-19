@@ -48,6 +48,22 @@ impl AppPaths {
         }
     }
 
+    pub(crate) fn thumbnails(&self) -> palaclips_engine::Result<PathBuf> {
+        match self {
+            Self::Installed => paths::thumbnail_dir(),
+            #[cfg(test)]
+            Self::Inside(dir) => Ok(dir.join("thumbnails")),
+        }
+    }
+
+    fn default_clips(&self) -> palaclips_engine::Result<PathBuf> {
+        match self {
+            Self::Installed => paths::default_clips_dir(),
+            #[cfg(test)]
+            Self::Inside(dir) => Ok(dir.join("default-clips")),
+        }
+    }
+
     pub(crate) fn recordings(&self) -> Option<Journal> {
         match self {
             Self::Installed => Journal::open_default().ok(),
@@ -155,7 +171,7 @@ impl AppCore {
         let mut config = self.config();
         config.audio.default_names = settings::default_names(self.language());
         let arm = config.replay.arm_on_startup;
-        let engine = Engine::start(config.clone())?;
+        let engine = Engine::start_with_journal(config.clone(), self.paths.recordings())?;
         let handle = engine.handle();
         if let Ok(mut status) = self.status.lock() {
             status.tracks = track_descriptors(&config)
@@ -171,8 +187,7 @@ impl AppCore {
             .spawn(move || {
                 for event in events.iter() {
                     let Some(core) = core.upgrade() else { return };
-                    core.react(&event);
-                    core.publish(event);
+                    core.receive(event);
                 }
             })?;
         if let Ok(mut slot) = self.engine.lock() {
@@ -191,6 +206,11 @@ impl AppCore {
     pub fn shutdown(&self) {
         let engine = self.engine.lock().ok().and_then(|mut engine| engine.take());
         drop(engine);
+    }
+
+    pub(crate) fn receive(&self, event: EngineEvent) {
+        self.react(&event);
+        self.publish(event);
     }
 
     pub(crate) fn publish(&self, event: EngineEvent) {
@@ -321,7 +341,7 @@ impl AppCore {
     pub fn clips_root(&self) -> palaclips_engine::Result<PathBuf> {
         match self.config().storage.clips_dir {
             Some(dir) => Ok(dir),
-            None => paths::default_clips_dir(),
+            None => self.paths.default_clips(),
         }
     }
 

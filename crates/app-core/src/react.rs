@@ -131,20 +131,15 @@ mod tests {
         }
     }
 
-    fn receive(app: &TestApp, event: EngineEvent) {
-        app.core.react(&event);
-        app.core.publish(event);
-    }
-
     #[test]
     fn a_recording_chimes_once_when_it_starts_and_once_when_it_stops() {
         let app = TestApp::new("recording-chime");
-        receive(&app, state(EngineState::ReplayArmed));
+        app.core.receive(state(EngineState::ReplayArmed));
         assert!(app.shell.sounds().is_empty());
-        receive(&app, state(EngineState::Recording));
-        receive(&app, state(EngineState::Recording));
+        app.core.receive(state(EngineState::Recording));
+        app.core.receive(state(EngineState::Recording));
         assert_eq!(app.shell.last_tray().map(|tray| tray.recording), Some(true));
-        receive(&app, state(EngineState::ReplayArmed));
+        app.core.receive(state(EngineState::ReplayArmed));
         assert_eq!(
             app.shell.sounds(),
             [Sound::RecordingStarted, Sound::RecordingStopped]
@@ -157,7 +152,7 @@ mod tests {
         let app = TestApp::new("saved-clip");
         app.core.open_library().expect("library");
         let clip = app.clip("saved");
-        receive(&app, saved(&clip, SaveOrigin::Replay));
+        app.core.receive(saved(&clip, SaveOrigin::Replay));
         assert_eq!(app.core.clip_games().expect("games"), ["Jeu"]);
         assert_eq!(app.shell.sounds(), [Sound::Saved]);
         assert_eq!(
@@ -170,20 +165,17 @@ mod tests {
     fn each_way_of_saving_has_its_own_sound() {
         let app = TestApp::new("save-sounds");
         let clip = app.clip("sounds");
-        receive(&app, saved(&clip, SaveOrigin::PostRoll));
-        receive(&app, saved(&clip, SaveOrigin::Recording));
+        app.core.receive(saved(&clip, SaveOrigin::PostRoll));
+        app.core.receive(saved(&clip, SaveOrigin::Recording));
         assert_eq!(app.shell.sounds(), [Sound::ClipFinished]);
     }
 
     #[test]
     fn a_clip_still_being_filled_shows_in_the_tray_until_it_ends() {
         let app = TestApp::new("post-roll");
-        receive(
-            &app,
-            EngineEvent::PostRoll {
-                ends_in_secs: Some(14.6),
-            },
-        );
+        app.core.receive(EngineEvent::PostRoll {
+            ends_in_secs: Some(14.6),
+        });
         assert_eq!(
             app.shell.last_tray().map(|tray| tray.clip_in_progress),
             Some(true)
@@ -192,7 +184,8 @@ mod tests {
             app.shell.toasts(),
             [("Clip en cours".to_owned(), "+15 s".to_owned())]
         );
-        receive(&app, EngineEvent::PostRoll { ends_in_secs: None });
+        app.core
+            .receive(EngineEvent::PostRoll { ends_in_secs: None });
         assert_eq!(app.shell.last_tray(), Some(TrayState::default()));
         assert_eq!(app.shell.toasts().len(), 1);
     }
@@ -208,15 +201,13 @@ mod tests {
                 };
             })
             .expect("settings");
-        receive(&app, state(EngineState::Recording));
-        receive(&app, saved(&app.clip("quiet"), SaveOrigin::Replay));
-        receive(
-            &app,
-            crate::status::alert(
-                palaclips_engine::events::Severity::Error,
-                Localized::new("clip_save_failed"),
-            ),
-        );
+        app.core.receive(state(EngineState::Recording));
+        app.core
+            .receive(saved(&app.clip("quiet"), SaveOrigin::Replay));
+        app.core.receive(crate::status::alert(
+            palaclips_engine::events::Severity::Error,
+            Localized::new("clip_save_failed"),
+        ));
         assert!(app.shell.sounds().is_empty());
         assert!(app.shell.toasts().is_empty());
     }
@@ -224,26 +215,20 @@ mod tests {
     #[test]
     fn a_clip_that_could_not_be_saved_is_announced() {
         let app = TestApp::new("not-saved");
-        receive(
-            &app,
-            crate::status::alert(
-                palaclips_engine::events::Severity::Error,
-                Localized::new("clip_save_failed"),
-            ),
-        );
+        app.core.receive(crate::status::alert(
+            palaclips_engine::events::Severity::Error,
+            Localized::new("clip_save_failed"),
+        ));
         assert_eq!(app.shell.toasts()[0].0, "Clip non sauvegardé");
     }
 
     #[test]
     fn the_name_of_a_game_is_kept_in_the_settings() {
         let app = TestApp::new("game-name");
-        receive(
-            &app,
-            EngineEvent::GameNamed {
-                exe_name: "jeu.exe".into(),
-                name: "Mon jeu".into(),
-            },
-        );
+        app.core.receive(EngineEvent::GameNamed {
+            exe_name: "jeu.exe".into(),
+            name: "Mon jeu".into(),
+        });
         let reloaded = crate::settings::load(&app.dir.join("settings.json")).settings;
         assert_eq!(reloaded.engine.storage.game_names["jeu.exe"], "Mon jeu");
         assert!(matches!(

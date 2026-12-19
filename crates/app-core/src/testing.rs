@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use palaclips_engine::chime::Sound;
 use palaclips_engine::encode::AacEncoder;
@@ -10,6 +11,8 @@ use crate::app::AppPaths;
 use crate::hotkeys::{self, Shortcut};
 use crate::i18n::{Language, LanguageSetting};
 use crate::{AppCore, AppEvent, Shell, TrayState};
+
+const PATIENCE: Duration = Duration::from_secs(20);
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir()
@@ -76,6 +79,7 @@ struct Seen {
     trays: Vec<TrayState>,
     taken: Vec<String>,
     registered: Vec<String>,
+    autostart_disabled: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -108,6 +112,18 @@ impl FakeShell {
 
     pub fn registered(&self) -> Vec<String> {
         self.with(|seen| seen.registered.clone())
+    }
+
+    pub fn autostart_disabled(&self) -> bool {
+        self.with(|seen| seen.autostart_disabled)
+    }
+
+    pub fn wait_for(&self, wanted: impl Fn(&AppEvent) -> bool) {
+        let deadline = Instant::now() + PATIENCE;
+        while !self.events().iter().any(&wanted) {
+            assert!(Instant::now() < deadline, "{:?}", self.events());
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 
     pub fn take_shortcut(&self, keys: &str) {
@@ -162,6 +178,7 @@ impl Shell for FakeShell {
     }
 
     fn disable_autostart(&self) -> Result<(), Localized> {
+        self.with(|seen| seen.autostart_disabled = true);
         Ok(())
     }
 }
@@ -191,6 +208,14 @@ impl TestApp {
 
     pub fn clips_dir(&self) -> PathBuf {
         self.dir.join("clips")
+    }
+
+    pub fn video_clip(&self, name: &str) -> PathBuf {
+        let path = self.clips_dir().join("Jeu").join(format!("{name}.mp4"));
+        std::fs::create_dir_all(path.parent().expect("dir")).expect("dir");
+        let video = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/blank.mp4");
+        std::fs::copy(video, &path).expect("copy");
+        path
     }
 
     pub fn clip(&self, name: &str) -> PathBuf {
