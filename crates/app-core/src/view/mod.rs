@@ -1,6 +1,7 @@
 pub mod drafts;
 pub mod format;
 pub mod gallery;
+pub mod games;
 pub mod leave_guard;
 pub mod levels;
 pub mod mix;
