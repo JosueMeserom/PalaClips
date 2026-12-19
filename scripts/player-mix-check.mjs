@@ -108,24 +108,27 @@ await check("couper la piste 1 soi-même la retire de l'export", async () => {
   return "export 2/3";
 });
 
-await check("réglage désactivé : rien n'est coupé", async () => {
+const start = (choice) =>
+  page((text) => {
+    const group = [...document.querySelectorAll("[role=radiogroup]")].find((item) => item.getAttribute("aria-label") === "Mix complet à l'ouverture d'un clip");
+    const before = group.querySelector("[aria-checked=true]").textContent;
+    [...group.querySelectorAll("[role=radio]")].find((item) => item.textContent === text).click();
+    return before;
+  }, choice);
+
+await check("réglage sur Avec les autres : rien n'est coupé", async () => {
   await nav("Réglages");
   await sleep(300);
   await page(() => [...document.querySelectorAll("nav button")].find((button) => button.textContent.trim() === "Général")?.click());
-  await until("réglage", "[...document.querySelectorAll('[role=switch]')].some((item) => item.getAttribute('aria-label') === 'Couper le Mix complet à la lecture')");
-  const before = await page(() => {
-    const toggle = [...document.querySelectorAll("[role=switch]")].find((item) => item.getAttribute("aria-label") === "Couper le Mix complet à la lecture");
-    const checked = toggle.getAttribute("aria-checked");
-    toggle.click();
-    return checked;
-  });
-  expect(before === "true", `activé par défaut : ${before}`);
+  await until("réglage", `document.querySelector('[role=radiogroup][aria-label^="Mix complet"]')`);
+  const before = await start("Avec les autres");
+  expect(before === "Coupé", `par défaut : ${before}`);
   await sleep(500);
   await shoot("general-setting");
   await open(third);
   const state = await lanes();
   expect(state.every((lane) => !lane.muted), JSON.stringify(state));
-  return "activé par défaut ; désactivé, les 3 pistes jouent";
+  return "coupé par défaut ; avec les autres, les 3 pistes jouent";
 });
 
 await check("export d'un clip ouvert avec la piste 1 coupée par le réglage", async () => {
@@ -133,7 +136,7 @@ await check("export d'un clip ouvert avec la piste 1 coupée par le réglage", a
   await sleep(300);
   await page(() => [...document.querySelectorAll("nav button")].find((button) => button.textContent.trim() === "Général")?.click());
   await sleep(300);
-  await page(() => [...document.querySelectorAll("[role=switch]")].find((item) => item.getAttribute("aria-label") === "Couper le Mix complet à la lecture").click());
+  await start("Coupé");
   await sleep(500);
   await open(third);
   const state = await lanes();

@@ -19,6 +19,7 @@ import {
   setClipFavorite,
   trashClip,
 } from "../../lib/ipc.ts";
+import { usePlayOnClick } from "../../lib/usePlayOnClick.ts";
 import { Segmented, Select } from "../settings/controls.tsx";
 import type { ClipAction } from "./ClipCard.tsx";
 import { ClipGrid } from "./ClipGrid.tsx";
@@ -76,6 +77,7 @@ export function Gallery({
   onCompress: (requests: DraftRequest[]) => void;
 }) {
   const t = useT();
+  const playOnClick = usePlayOnClick();
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [search, setSearch] = useState("");
   const [clips, setClips] = useState<Clip[] | null>(null);
@@ -406,6 +408,7 @@ export function Gallery({
             appOrder={appOrder}
             focused={focused}
             restoreFocus={restoreFocus}
+            playOnClick={playOnClick}
             renaming={renaming}
             renameError={renameError}
             scroller={scroller}

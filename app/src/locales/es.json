@@ -190,6 +190,7 @@
     "title": "Últimos clips",
     "card": "{game}, {date}, {duration}, {tracks}",
     "openHint": "Doble clic o Intro: abrir en el reproductor",
+    "playHint": "Clic o Intro: reproducir",
     "fallbackName": "Clip",
     "desktop": "Escritorio",
     "emptyTitle": "Aún no hay clips",
@@ -227,8 +228,15 @@
       "armOnStartup": "Activar la repetición al iniciar",
       "sound": "Sonido de confirmación",
       "soundHelp": "Suena con cada clip guardado, también en el juego.",
-      "muteFullMix": "Silenciar la mezcla completa al reproducir",
-      "muteFullMixHelp": "En el reproductor, cuando el clip tiene pistas separadas. Al exportar y comprimir se conserva la pista 1.",
+      "playOnClick": "Reproducir con un clic",
+      "playOnClickHelp": "En la galería y en los últimos clips. Si no, se abren con doble clic y en pausa.",
+      "fullMix": "Mezcla completa al abrir un clip",
+      "fullMixHelp": "La mezcla completa ya incluye las demás pistas. Al exportar y comprimir se conserva la pista 1.",
+      "fullMixStarts": {
+        "muted": "Silenciada",
+        "solo": "Sola",
+        "together": "Con las demás"
+      },
       "toast": "Notificación de confirmación",
       "toastHelp": "Windows la retrasa mientras haya un juego a pantalla completa.",
       "theme": "Tema",
@@ -364,7 +372,7 @@
         "capture": "Captura primero"
       },
       "after": "Después de pulsar",
-      "afterHelp": "Si pulsas otra vez, el clip se alarga.",
+      "afterHelp": "El clip sigue grabando ese tiempo después de pulsar. Si vuelves a pulsar antes de que acabe, se alarga.",
       "afterNone": "Nada",
       "afterFree": "Después de pulsar, en segundos",
       "perClip": "por clip de {duration}",
@@ -464,6 +472,7 @@
     },
     "recording": {
       "includeReplay": "Empezar con la repetición en memoria",
+      "includeReplayHelp": "La grabación manual empieza con los segundos que la repetición ya tenía en memoria, no al pulsar.",
       "split": "Dividir",
       "splits": {
         "never": "Nunca",

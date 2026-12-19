@@ -32,6 +32,7 @@ export function ClipGrid({
   appOrder,
   focused,
   restoreFocus,
+  playOnClick,
   renaming,
   renameError,
   scroller,
@@ -46,6 +47,7 @@ export function ClipGrid({
   appOrder: string[];
   focused: number;
   restoreFocus: number;
+  playOnClick: boolean;
   renaming: string | null;
   renameError: string | null;
   scroller: RefObject<HTMLDivElement | null>;
@@ -206,6 +208,7 @@ export function ClipGrid({
                     labels={labels}
                     appOrder={appOrder}
                     focusable={index === focused}
+                    playOnClick={playOnClick}
                     renaming={renaming === clip.path}
                     renameError={renaming === clip.path ? renameError : null}
                     onAction={(action) => onAction(clip, action)}

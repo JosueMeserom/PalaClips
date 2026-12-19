@@ -156,7 +156,11 @@ export function setFeedback(feedback: Feedback): Promise<void> {
 
 export interface PlayerSettings {
   mute_full_mix: boolean;
+  solo_full_mix: boolean;
+  play_on_click: boolean;
 }
+
+export const DEFAULT_PLAYER: PlayerSettings = { mute_full_mix: true, solo_full_mix: false, play_on_click: false };
 
 export function getPlayer(): Promise<PlayerSettings> {
   return invoke<PlayerSettings>("get_player");

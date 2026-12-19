@@ -75,12 +75,17 @@ fn forget_default_names(audio: &mut AudioSettings) {
 #[serde(default)]
 pub struct Player {
     pub mute_full_mix: bool,
+    /// Wins over `mute_full_mix`: the full mix is heard alone.
+    pub solo_full_mix: bool,
+    pub play_on_click: bool,
 }
 
 impl Default for Player {
     fn default() -> Self {
         Self {
             mute_full_mix: true,
+            solo_full_mix: false,
+            play_on_click: false,
         }
     }
 }
@@ -323,7 +328,7 @@ mod tests {
         std::fs::write(&path, SETTINGS_1_2).expect("write");
         let loaded = load(&path);
         assert!(loaded.problem.is_none());
-        assert!(loaded.settings.player.mute_full_mix);
+        assert_eq!(loaded.settings.player, Player::default());
         let engine = &loaded.settings.engine;
         assert_eq!(engine.record.video, None);
         assert!(!engine.records_separately());

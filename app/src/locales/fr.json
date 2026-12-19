@@ -190,6 +190,7 @@
     "title": "Derniers clips",
     "card": "{game}, {date}, {duration}, {tracks}",
     "openHint": "Double-clic ou Entrée : ouvrir dans le lecteur",
+    "playHint": "Clic ou Entrée : lire",
     "fallbackName": "Clip",
     "desktop": "Bureau",
     "emptyTitle": "Aucun clip pour l'instant",
@@ -227,8 +228,15 @@
       "armOnStartup": "Armer le replay au démarrage",
       "sound": "Son de confirmation",
       "soundHelp": "Joué à chaque clip sauvegardé, même en jeu.",
-      "muteFullMix": "Couper le Mix complet à la lecture",
-      "muteFullMixHelp": "Dans le lecteur, quand le clip a des pistes séparées. Les exports et la compression gardent la piste 1.",
+      "playOnClick": "Lire en un clic",
+      "playOnClickHelp": "Dans la galerie et les derniers clips. Sinon, un double-clic les ouvre, en pause.",
+      "fullMix": "Mix complet à l'ouverture d'un clip",
+      "fullMixHelp": "Le mix complet contient déjà les autres pistes. Les exports et la compression gardent la piste 1.",
+      "fullMixStarts": {
+        "muted": "Coupé",
+        "solo": "Seul",
+        "together": "Avec les autres"
+      },
       "toast": "Notification de confirmation",
       "toastHelp": "Windows la retient pendant une partie en plein écran.",
       "theme": "Thème",
@@ -364,7 +372,7 @@
         "capture": "Priorité à la capture"
       },
       "after": "Après l'appui",
-      "afterHelp": "Un nouvel appui prolonge le clip.",
+      "afterHelp": "Le clip continue pendant cette durée après l'appui. Un nouvel appui avant la fin le prolonge.",
       "afterNone": "Aucun",
       "afterFree": "Après l'appui, en secondes",
       "perClip": "par clip de {duration}",
@@ -464,6 +472,7 @@
     },
     "recording": {
       "includeReplay": "Commencer par le replay en mémoire",
+      "includeReplayHelp": "Un enregistrement commence par les secondes déjà gardées en mémoire par le replay, pas à l'appui.",
       "split": "Découpage",
       "splits": {
         "never": "Jamais",

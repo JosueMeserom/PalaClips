@@ -12,6 +12,17 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   (APP-08).
 - Débit audio réglable de 64 à 320 kb/s par piste : Audio pour le replay et les enregistrements,
   Compression pour les fichiers compressés, qui restent en automatique par défaut (AUD-12).
+- Lecture en un clic depuis la galerie et les derniers clips, au choix dans Réglages → Général
+  (GAL-03).
+- Mix complet à l'ouverture d'un clip : coupé, seul ou avec les autres pistes. Seul, on entend tout
+  le son du PC sans doubler le jeu ni le micro (GAL-04).
+
+### Changé
+- Réglages : "Après l'appui" dit que le clip continue toujours pendant cette durée, et "Commencer
+  par le replay en mémoire" dit qu'il s'agit des enregistrements.
+
+### Corrigé
+- Lecteur : isoler le Mix complet coupé par le réglage ne laissait entendre aucune piste.
 
 ## [1.5.2] - 2026-12-18
 

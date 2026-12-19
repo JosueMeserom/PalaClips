@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { type LanguageSetting, currentLanguage, errorText, setLanguage, t as translate, useT } from "../../lib/i18n.ts";
 import {
   type Feedback,
+  type PlayerSettings,
   type Theme,
   type UpdateInfo,
   checkUpdate,
@@ -22,9 +23,11 @@ import {
   setTheme,
 } from "../../lib/ipc.ts";
 import { saveConfig, useLiveConfig } from "../../lib/useConfig.ts";
+import { type FullMixStart, fullMixStart } from "../../lib/playerMix.ts";
 import { applyTheme } from "../../lib/theme.ts";
 import { Segmented, SettingRow, Switch } from "./controls.tsx";
 
+const FULL_MIX_STARTS: FullMixStart[] = ["muted", "solo", "together"];
 const THEMES: Theme[] = ["system", "dark", "light"];
 const LANGUAGES: LanguageSetting[] = ["system", "fr", "en", "es"];
 
@@ -157,7 +160,7 @@ export function GeneralSection() {
   const [autostart, setAutostartState] = useState<boolean | null>(null);
   const config = useLiveConfig();
   const [feedback, setFeedbackState] = useState<Feedback | null>(null);
-  const [muteFullMix, setMuteFullMix] = useState<boolean | null>(null);
+  const [player, setPlayerState] = useState<PlayerSettings | null>(null);
   const [theme, setThemeState] = useState<Theme>("system");
   const [language, setLanguageState] = useState<LanguageSetting>("system");
   const [error, setError] = useState<string | null>(null);
@@ -178,7 +181,7 @@ export function GeneralSection() {
   const load = () => {
     getAutostart().then(setAutostartState, (failure) => setError(errorText(failure)));
     getFeedback().then(setFeedbackState, (failure) => setError(errorText(failure)));
-    getPlayer().then((player) => setMuteFullMix(player.mute_full_mix), (failure) => setError(errorText(failure)));
+    getPlayer().then(setPlayerState, (failure) => setError(errorText(failure)));
     getTheme().then(setThemeState, () => setThemeState("system"));
     getLanguage().then(
       (view) => {
@@ -215,9 +218,12 @@ export function GeneralSection() {
     run(setFeedback(next), () => setFeedbackState(previous));
   };
 
-  const changeMuteFullMix = (mute_full_mix: boolean) => {
-    setMuteFullMix(mute_full_mix);
-    run(setPlayer({ mute_full_mix }), () => setMuteFullMix(!mute_full_mix));
+  const changePlayer = (patch: Partial<PlayerSettings>) => {
+    if (!player) return;
+    const previous = player;
+    const next = { ...player, ...patch };
+    setPlayerState(next);
+    run(setPlayer(next), () => setPlayerState(previous));
   };
 
   const changeTheme = (next: Theme) => {
@@ -288,9 +294,23 @@ export function GeneralSection() {
           />
         )}
       </SettingRow>
-      <SettingRow label={t("settings.general.muteFullMix")} help={t("settings.general.muteFullMixHelp")}>
-        {muteFullMix !== null && (
-          <Switch checked={muteFullMix} label={t("settings.general.muteFullMix")} onChange={changeMuteFullMix} />
+      <SettingRow label={t("settings.general.playOnClick")} help={t("settings.general.playOnClickHelp")}>
+        {player && (
+          <Switch
+            checked={player.play_on_click}
+            label={t("settings.general.playOnClick")}
+            onChange={(play_on_click) => changePlayer({ play_on_click })}
+          />
+        )}
+      </SettingRow>
+      <SettingRow label={t("settings.general.fullMix")} help={t("settings.general.fullMixHelp")}>
+        {player && (
+          <Segmented
+            value={fullMixStart(player)}
+            options={FULL_MIX_STARTS.map((value) => ({ value, label: t(`settings.general.fullMixStarts.${value}`) }))}
+            label={t("settings.general.fullMix")}
+            onChange={(start) => changePlayer({ mute_full_mix: start === "muted", solo_full_mix: start === "solo" })}
+          />
         )}
       </SettingRow>
       <SettingRow label={t("settings.general.theme")}>

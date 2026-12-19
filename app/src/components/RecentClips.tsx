@@ -5,18 +5,21 @@ import { clock, relativeTime } from "../lib/format.ts";
 import { dayLabel, timeOfDay } from "../lib/gallery.ts";
 import { useT } from "../lib/i18n.ts";
 import { type TrackLabels, kindOfTitle, trackColor } from "../lib/tracks.ts";
+import { usePlayOnClick } from "../lib/usePlayOnClick.ts";
 
 export function ClipCard({
   clip,
   appOrder,
   labels,
   fresh,
+  playOnClick = false,
   onOpen,
 }: {
   clip: ClipSummary;
   appOrder: string[];
   labels: TrackLabels | null;
   fresh: boolean;
+  playOnClick?: boolean;
   onOpen?: () => void;
 }) {
   const t = useT();
@@ -69,11 +72,11 @@ export function ClipCard({
             tracks: t("clips.tracks", { count: clip.tracks.length, names: clip.tracks.join(", ") }),
           })}
           aria-keyshortcuts="Enter"
-          title={t("clips.openHint")}
+          title={t(playOnClick ? "clips.playHint" : "clips.openHint")}
           onClick={(event) => {
-            if (event.detail === 0) onOpen();
+            if (playOnClick || event.detail === 0) onOpen();
           }}
-          onDoubleClick={onOpen}
+          onDoubleClick={playOnClick ? undefined : onOpen}
           className="absolute inset-0 rounded-md"
         />
       )}
@@ -97,6 +100,7 @@ export function RecentClips({
   onOpen: (path: string) => void;
 }) {
   const t = useT();
+  const playOnClick = usePlayOnClick();
   const [beforeKeys, afterKeys] = t("clips.emptyWithKeys").split("{keys}");
   return (
     <section
@@ -130,6 +134,7 @@ export function RecentClips({
               appOrder={appOrder}
               labels={labels}
               fresh={clip.path === freshClip}
+              playOnClick={playOnClick}
               onOpen={() => onOpen(clip.path)}
             />
           ))}

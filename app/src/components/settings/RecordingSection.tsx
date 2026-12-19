@@ -34,7 +34,7 @@ export function RecordingSection() {
         help={
           record.include_replay && JSON.stringify(recordVideo(draft)) !== JSON.stringify(draft.video)
             ? t("settings.recording.includeReplaySeparate")
-            : undefined
+            : t("settings.recording.includeReplayHelp")
         }
       >
         <Switch

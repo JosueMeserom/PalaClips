@@ -6,6 +6,7 @@ import { autoNamed, clipTitle, dayLabel, preciseTime, timeOfDay } from "../../li
 import { errorText, t as translate, useT } from "../../lib/i18n.ts";
 import {
   type Clip,
+  DEFAULT_PLAYER,
   MEDIA_SCHEME,
   type TrackFile,
   type TrackKind,
@@ -19,7 +20,16 @@ import {
   setClipFavorite,
 } from "../../lib/ipc.ts";
 import { PlayerAudio, type TrackMix } from "../../lib/playerAudio.ts";
-import { FULL_MIX, audibleTracks, changeTrack, compressMix, heardMix, openingMix } from "../../lib/playerMix.ts";
+import {
+  FULL_MIX,
+  type FullMixStart,
+  audibleTracks,
+  changeTrack,
+  compressMix,
+  fullMixStart,
+  heardMix,
+  openingMix,
+} from "../../lib/playerMix.ts";
 import { ScrubSession } from "../../lib/scrubSession.ts";
 import { type TrackLabels, kindOfTitle, trackColor } from "../../lib/tracks.ts";
 import type { DraftRequest } from "../../lib/compressDrafts.ts";
@@ -98,7 +108,8 @@ export function Player({
   const [tracks, setTracks] = useState<TrackFile[] | null>(null);
   const [tracksFailed, setTracksFailed] = useState<string | null>(null);
   const [mixState, setMixState] = useState<ClipMix>({ tracks: [], full_mix_chosen: false });
-  const [muteFullMix, setMuteFullMix] = useState(false);
+  const [mixStart, setMixStart] = useState<FullMixStart>("together");
+  const playWhenReady = useRef(false);
   const pendingMix = useRef<{ timer: number; state: ClipMix } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -111,12 +122,13 @@ export function Player({
     Promise.all([
       preparePlayer(clip.path),
       clipMix(clip.path).catch(() => null),
-      getPlayer().catch(() => ({ mute_full_mix: true })),
+      getPlayer().catch(() => DEFAULT_PLAYER),
     ]).then(
       ([files, stored, player]) => {
         setTracks(files);
         setMixState(openingMix(files.length, stored));
-        setMuteFullMix(player.mute_full_mix);
+        setMixStart(fullMixStart(player));
+        playWhenReady.current = player.play_on_click;
         audio.current?.load(files.map((file) => file.path));
       },
       (failure) => setTracksFailed(errorText(failure)),
@@ -261,10 +273,10 @@ export function Player({
   const kinds: TrackKind[] = titles.map((title) => kindOfTitle(title, labels));
   const colors = titles.map((title, index) => trackColor(kinds[index] ?? "application", title, appOrder));
   const kindsKey = kinds.join();
-  const mix = useMemo(() => heardMix(kinds, mixState, muteFullMix), [kindsKey, mixState, muteFullMix]);
+  const mix = useMemo(() => heardMix(kinds, mixState, mixStart), [kindsKey, mixState, mixStart]);
   const audible = audibleTracks(mix);
   const changeMix = (index: number, next: TrackMix) => {
-    const state = changeTrack(kinds, mixState, muteFullMix, index, next);
+    const state = changeTrack(kinds, mixState, mixStart, index, next);
     setMixState(state);
     if (pendingMix.current) window.clearTimeout(pendingMix.current.timer);
     const timer = window.setTimeout(() => {
@@ -276,6 +288,9 @@ export function Player({
 
   useEffect(() => {
     audio.current?.mix(mix);
+    if (!playWhenReady.current) return;
+    playWhenReady.current = false;
+    video.current?.play().catch((failure) => setError(errorText(failure)));
   }, [mix]);
 
   return (
@@ -412,7 +427,7 @@ export function Player({
         volumes={mixState.tracks.map((track) => track.volume)}
         range={range}
         onCompress={(requests) => {
-          const chosen = compressMix(kinds, mixState, muteFullMix);
+          const chosen = compressMix(kinds, mixState, mixStart);
           onCompress(requests.map((request) => ({ ...request, mix: chosen })));
         }}
       />

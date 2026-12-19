@@ -170,6 +170,7 @@ export function ClipCard({
   labels,
   appOrder,
   focusable,
+  playOnClick,
   renaming,
   renameError,
   onAction,
@@ -182,6 +183,7 @@ export function ClipCard({
   labels: TrackLabels | null;
   appOrder: string[];
   focusable: boolean;
+  playOnClick: boolean;
   renaming: boolean;
   renameError: string | null;
   onAction: (action: ClipAction) => void;
@@ -292,9 +294,9 @@ export function ClipCard({
         aria-description={clip.favorite ? t("gallery.favorites") : undefined}
         aria-keyshortcuts={CARD_SHORTCUTS}
         onClick={(event) => {
-          if (event.detail === 0) onAction("open");
+          if (playOnClick || event.detail === 0) onAction("open");
         }}
-        onDoubleClick={() => onAction("open")}
+        onDoubleClick={playOnClick ? undefined : () => onAction("open")}
         onFocus={onFocus}
         onKeyDown={keyDown}
         className="absolute inset-0 rounded-md"

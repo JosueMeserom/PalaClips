@@ -5,6 +5,7 @@ import {
   type CompressPlan,
   type CompressPlanView,
   type CompressSource,
+  DEFAULT_PLAYER,
   clipMix,
   compressPlan,
   compressPreview,
@@ -12,7 +13,7 @@ import {
   getConfig,
   getPlayer,
 } from "./ipc.ts";
-import { type CompressMix, compressMix, openingMix } from "./playerMix.ts";
+import { type CompressMix, compressMix, fullMixStart, openingMix } from "./playerMix.ts";
 import { kindOfTitle } from "./tracks.ts";
 
 export type Preset = "discord" | "nitroBasic" | "nitro" | "other";
@@ -120,12 +121,12 @@ function fileName(path: string): string {
 async function storedMix(path: string, titles: string[]): Promise<CompressMix | null> {
   const [stored, player, config] = await Promise.all([
     clipMix(path).catch(() => null),
-    getPlayer().catch(() => ({ mute_full_mix: true })),
+    getPlayer().catch(() => DEFAULT_PLAYER),
     getConfig().catch(() => null),
   ]);
   if (!stored) return null;
   const kinds = titles.map((title) => kindOfTitle(title, config?.audio));
-  return compressMix(kinds, openingMix(titles.length, stored), player.mute_full_mix);
+  return compressMix(kinds, openingMix(titles.length, stored), fullMixStart(player));
 }
 
 export function addDrafts(requests: DraftRequest[]) {
