@@ -245,6 +245,7 @@ impl Drafts {
     pub fn mark_missing(&mut self, removed: &[String]) {
         for draft in &mut self.drafts {
             if removed.contains(&draft.path) {
+                draft.revise();
                 draft.view = None;
                 draft.error = Some(Localized::new("file_missing"));
             }
@@ -425,6 +426,16 @@ mod tests {
         drafts.mark_missing(&["other.mp4".into()]);
         assert_eq!(error_code(&drafts), None);
         drafts.mark_missing(&[PATH.into()]);
+        assert_eq!(shown_kbps(&drafts), None);
+        assert_eq!(error_code(&drafts), Some("file_missing"));
+    }
+
+    #[test]
+    fn a_plan_ready_after_the_clip_was_deleted_is_ignored() {
+        let mut drafts = planned_draft();
+        let late = drafts.set_options(drafts.options().clone());
+        drafts.mark_missing(&[PATH.into()]);
+        drafts.planned(late[0].ticket, Ok(view(3000)));
         assert_eq!(shown_kbps(&drafts), None);
         assert_eq!(error_code(&drafts), Some("file_missing"));
     }
