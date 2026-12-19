@@ -63,7 +63,13 @@ impl Zone {
         let converted = unsafe {
             SystemTimeToTzSpecificLocalTimeEx(self.pointer(), &raw const utc, &raw mut local)
         };
-        if converted.is_ok() { local } else { utc }
+        match converted {
+            Ok(()) => local,
+            Err(error) => {
+                tracing::warn!(%error, "heure locale indisponible, heure UTC affichée");
+                utc
+            }
+        }
     }
 
     fn to_utc(&self, local: SYSTEMTIME) -> SYSTEMTIME {
@@ -72,7 +78,13 @@ impl Zone {
         let converted = unsafe {
             TzSpecificLocalTimeToSystemTimeEx(self.pointer(), &raw const local, &raw mut utc)
         };
-        if converted.is_ok() { utc } else { local }
+        match converted {
+            Ok(()) => utc,
+            Err(error) => {
+                tracing::warn!(%error, "heure UTC indisponible, heure locale gardée");
+                local
+            }
+        }
     }
 
     #[cfg(test)]
@@ -147,6 +159,18 @@ mod tests {
             );
             assert_eq!(next, noon + 12 * HOUR_MS);
         }
+    }
+
+    #[test]
+    fn the_zone_of_the_computer_gives_a_day_that_holds_the_given_time() {
+        let zone = Zone::system();
+        let midnight = zone.start_of_day(NOON_AFTER_AUTUMN_CHANGE);
+        assert!(midnight <= NOON_AFTER_AUTUMN_CHANGE);
+        assert!(NOON_AFTER_AUTUMN_CHANGE - midnight <= 25 * HOUR_MS);
+        assert_eq!(
+            zone.local(midnight).day,
+            zone.local(NOON_AFTER_AUTUMN_CHANGE).day
+        );
     }
 
     #[test]
