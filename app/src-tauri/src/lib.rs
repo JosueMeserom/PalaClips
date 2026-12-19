@@ -5,6 +5,7 @@ mod feedback;
 mod hotkeys;
 mod i18n;
 mod settings;
+mod theme_icon;
 mod updates;
 
 use std::collections::HashMap;
@@ -875,6 +876,7 @@ pub fn run() {
             }
             clips::start_library(app.handle());
             build_tray(app.handle(), language)?;
+            follow_theme(app.handle());
             if !std::env::args().any(|arg| arg == AUTOSTART_ARG) {
                 open_main_window(app.handle())?;
             }
@@ -949,18 +951,36 @@ pub fn refresh_tray(app: &tauri::AppHandle, language: Language, state: TrayState
 
 fn refresh_tray_state(app: &tauri::AppHandle, language: Language, state: TrayState) {
     refresh_tray(app, language, state);
-    let recording = state.recording;
-    let (Some(tray), Some(icon)) = (app.tray_by_id(TRAY), app.default_window_icon()) else {
+    refresh_tray_icon(app, state.recording);
+}
+
+fn refresh_tray_icon(app: &tauri::AppHandle, recording: bool) {
+    let Some(tray) = app.tray_by_id(TRAY) else {
         return;
     };
     let icon = if recording {
-        recording_icon(icon)
+        recording_icon(&theme_icon::tray())
     } else {
-        icon.clone()
+        theme_icon::tray()
     };
     if let Err(error) = tray.set_icon(Some(icon)) {
         tracing::warn!(%error, "icône de la zone de notification non changée");
     }
+}
+
+fn follow_theme(app: &tauri::AppHandle) {
+    let app = app.clone();
+    theme_icon::watch(move || {
+        let recording = app
+            .try_state::<EngineSlot>()
+            .is_some_and(|slot| slot.state() == EngineState::Recording);
+        refresh_tray_icon(&app, recording);
+        if let Some(window) = app.get_webview_window(MAIN_WINDOW)
+            && let Err(error) = window.set_icon(theme_icon::window())
+        {
+            tracing::warn!(%error, "icône de la fenêtre non changée");
+        }
+    });
 }
 
 fn recording_icon(base: &tauri::image::Image<'_>) -> tauri::image::Image<'static> {
@@ -983,7 +1003,8 @@ fn recording_icon(base: &tauri::image::Image<'_>) -> tauri::image::Image<'static
 
 fn build_tray(app: &tauri::AppHandle, language: Language) -> tauri::Result<()> {
     let menu = tray_menu(app, language, TrayState::default())?;
-    let mut tray = TrayIconBuilder::with_id(TRAY)
+    let tray = TrayIconBuilder::with_id(TRAY)
+        .icon(theme_icon::tray())
         .tooltip("PalaClips")
         .menu(&menu)
         .show_menu_on_left_click(false)
@@ -1021,9 +1042,6 @@ fn build_tray(app: &tauri::AppHandle, language: Language) -> tauri::Result<()> {
                 open_main_window(tray.app_handle()).ok();
             }
         });
-    if let Some(icon) = app.default_window_icon() {
-        tray = tray.icon(icon.clone());
-    }
     tray.build(app)?;
     Ok(())
 }
@@ -1072,6 +1090,7 @@ pub fn open_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
     let mut builder =
         WebviewWindowBuilder::new(app, MAIN_WINDOW, WebviewUrl::App("index.html".into()))
             .title("PalaClips")
+            .icon(theme_icon::window())?
             .inner_size(1180.0, 760.0)
             .min_inner_size(900.0, 600.0)
             .visible(placed.is_none())
