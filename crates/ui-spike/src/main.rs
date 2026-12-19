@@ -33,6 +33,7 @@ use ui::{Card, MainWindow};
 
 thread_local! {
     static PLAYER: RefCell<Option<video::Player>> = const { RefCell::new(None) };
+    static SCROLL: slint::Timer = slint::Timer::default();
 }
 
 fn handle_of(window: &MainWindow) -> Option<HWND> {
@@ -88,6 +89,30 @@ fn report(result: Result<(), slint::PlatformError>) {
 
 fn stop_video() {
     drop(PLAYER.take());
+}
+
+const ROW_HEIGHT: f32 = 184.0;
+const SCROLL_STEP: f32 = 92.0;
+
+fn scroll_to_end(window: &MainWindow) {
+    let weak = window.as_weak();
+    SCROLL.with(|timer| {
+        timer.start(
+            slint::TimerMode::Repeated,
+            Duration::from_millis(16),
+            move || {
+                let Some(window) = weak.upgrade() else { return };
+                let height = window.window().size().height as f32 / window.window().scale_factor();
+                let end = height - window.get_rows().row_count() as f32 * ROW_HEIGHT;
+                let next = (window.get_gallery_y() - SCROLL_STEP).max(end);
+                window.set_gallery_y(next);
+                if next <= end {
+                    println!("scroll: bottom reached at {next}");
+                    SCROLL.with(slint::Timer::stop);
+                }
+            },
+        );
+    });
 }
 
 const COLUMNS: usize = 4;
@@ -159,6 +184,7 @@ fn listen(window: &MainWindow) {
                     "state" => window.set_page(0),
                     "gallery" => window.set_page(1),
                     "about" => window.set_page(2),
+                    "scroll" => scroll_to_end(&window),
                     "stop" => window.set_page(1),
                     "close" => report(window.hide()),
                     "open" => report(window.show()),

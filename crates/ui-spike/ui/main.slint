@@ -122,6 +122,7 @@ export component MainWindow inherits Window {
     in property <[float]> levels;
     in property <[string]> tracks;
     in-out property <string> note;
+    in-out property <length> gallery-y;
     in property <image> frame;
     title: "PalaClips UI spike";
     preferred-width: 1200px;
@@ -149,6 +150,7 @@ export component MainWindow inherits Window {
                 LineEdit { text <=> root.note; placeholder-text: "Nom du clip"; accessible-label: "Nom du clip"; }
             }
             if root.page == 1: ListView {
+                viewport-y <=> root.gallery-y;
                 for row in root.rows: HorizontalLayout {
                     height: 184px;
                     padding: 8px;

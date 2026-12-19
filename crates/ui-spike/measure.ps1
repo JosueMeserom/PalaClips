@@ -153,6 +153,9 @@ try {
             Measure-State "passe $pass, $page, sans focus" $parking.Handle $Seconds
         }
     }
+    Send-Command "scroll"
+    Measure-State "galerie après 500 clips défilés" $window $Seconds
+    Save-Capture "scrolled"
     Send-Command "play $clip"
     Measure-State "lecture 1440p60 HEVC, avec focus" $window ($PlaySeconds - $Settle)
     Save-Capture "lecture"
