@@ -18,6 +18,7 @@ tauri-build = { version = "2.7", features = [] }
 
 [dependencies]
 palaclips-engine.workspace = true
+palaclips-app-core.workspace = true
 tauri = { version = "2.12", features = ["protocol-asset", "tray-icon"] }
 tauri-plugin-global-shortcut = "2.4"
 tauri-plugin-single-instance = "2.5"
@@ -32,7 +33,7 @@ tracing-subscriber.workspace = true
 tracing-appender = "0.2.5"
 
 [target.'cfg(windows)'.dependencies]
-windows = { workspace = true, features = ["Win32_Globalization", "Win32_Media_Audio", "Win32_UI_WindowsAndMessaging"] }
+windows = { workspace = true, features = ["Win32_UI_WindowsAndMessaging"] }
 
 [lints]
 workspace = true

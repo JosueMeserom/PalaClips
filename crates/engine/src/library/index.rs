@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -27,6 +28,11 @@ CREATE TABLE IF NOT EXISTS clips (
     mix TEXT
 );
 CREATE INDEX IF NOT EXISTS clips_by_date ON clips(modified_ms);
+CREATE TABLE IF NOT EXISTS missing_clips (
+    path TEXT PRIMARY KEY,
+    favorite INTEGER NOT NULL,
+    mix TEXT
+);
 ";
 
 const CLIP_COLUMNS: &str = "path, name, game, kind, modified_ms, size_bytes, duration_secs, tracks, thumbnail, favorite, fps";
@@ -140,6 +146,7 @@ pub struct SyncReport {
 pub struct Library {
     conn: Connection,
     root: PathBuf,
+    thumbnails: PathBuf,
     journal: Option<Journal>,
 }
 
@@ -169,32 +176,58 @@ fn is_clip(path: &Path) -> bool {
             .is_some_and(|stem| stem.to_string_lossy().ends_with(".part"))
 }
 
-fn scan(root: &Path) -> Vec<Scanned> {
-    let dirs = std::iter::once(root.to_path_buf()).chain(
-        std::fs::read_dir(root)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
-            .map(|entry| entry.path()),
-    );
-    let mut found = Vec::new();
-    for dir in dirs {
-        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
-            let path = entry.path();
-            if !is_clip(&path) {
-                continue;
-            }
-            if let Ok(metadata) = entry.metadata() {
-                found.push(Scanned {
-                    modified_ms: modified_ms(&metadata),
-                    size_bytes: metadata.len(),
-                    path,
-                });
+#[derive(Default)]
+struct Scan {
+    files: Vec<Scanned>,
+    unreadable: Vec<PathBuf>,
+}
+
+impl Scan {
+    fn of(root: &Path) -> std::io::Result<Self> {
+        let mut scan = Self::default();
+        for dir in scan.read(root)? {
+            if let Err(error) = scan.read(&dir)
+                && error.kind() != ErrorKind::NotFound
+            {
+                scan.skip(dir, &error);
             }
         }
+        Ok(scan)
     }
-    found
+
+    fn read(&mut self, dir: &Path) -> std::io::Result<Vec<PathBuf>> {
+        let mut folders = Vec::new();
+        for entry in std::fs::read_dir(dir)? {
+            let entry = entry?;
+            let path = entry.path();
+            if entry.file_type()?.is_dir() {
+                folders.push(path);
+            } else if is_clip(&path) {
+                match entry.metadata() {
+                    Ok(metadata) => self.files.push(Scanned {
+                        modified_ms: modified_ms(&metadata),
+                        size_bytes: metadata.len(),
+                        path,
+                    }),
+                    Err(error) if error.kind() == ErrorKind::NotFound => {}
+                    Err(error) => self.skip(path, &error),
+                }
+            }
+        }
+        Ok(folders)
+    }
+
+    fn skip(&mut self, path: PathBuf, error: &std::io::Error) {
+        tracing::warn!(%error, path = %path.display(), "illisible, index des clips gardé tel quel");
+        self.unreadable.push(path);
+    }
+
+    fn proves_gone(&self, path: &Path) -> bool {
+        !self
+            .unreadable
+            .iter()
+            .any(|unreadable| path.starts_with(unreadable))
+    }
 }
 
 fn modified_ms(metadata: &std::fs::Metadata) -> u64 {
@@ -210,7 +243,12 @@ fn key(path: &Path) -> String {
 }
 
 impl Library {
-    pub fn open(db: &Path, root: PathBuf) -> Result<Self> {
+    pub fn open(
+        db: &Path,
+        root: PathBuf,
+        thumbnails: PathBuf,
+        journal: Option<Journal>,
+    ) -> Result<Self> {
         if let Some(dir) = db.parent() {
             std::fs::create_dir_all(dir)?;
         }
@@ -233,7 +271,8 @@ impl Library {
         Ok(Self {
             conn,
             root,
-            journal: Journal::open_default().ok(),
+            thumbnails,
+            journal,
         })
     }
 
@@ -296,24 +335,52 @@ impl Library {
 
     pub fn sync(&mut self) -> Result<SyncReport> {
         let mut known = self.known()?;
+        if known.is_empty() {
+            std::fs::create_dir_all(&self.root)?;
+        } else {
+            self.check_root()?;
+        }
         let in_progress = self.in_progress();
         let mut report = SyncReport::default();
-        for file in scan(&self.root) {
+        let scan = Scan::of(&self.root)
+            .map_err(|error| EngineError::Library(format!("{} : {error}", self.root.display())))?;
+        for file in &scan.files {
             let stamp = known.remove(&key(&file.path));
             if in_progress.contains(&file.path)
                 || stamp == Some((file.modified_ms, file.size_bytes))
             {
                 continue;
             }
-            if self.index(&file)? {
+            if self.index(file)? {
                 report.indexed += 1;
             }
         }
-        for path in known.keys() {
-            self.forget(Path::new(path))?;
-            report.removed += 1;
-        }
+        report.removed = self.forget_missing(known.keys().map(Path::new), &scan)?;
         Ok(report)
+    }
+
+    fn check_root(&self) -> Result<()> {
+        if self.root.is_dir() {
+            return Ok(());
+        }
+        Err(EngineError::Library(format!(
+            "{} : dossier introuvable",
+            self.root.display()
+        )))
+    }
+
+    fn forget_missing<'a>(
+        &self,
+        missing: impl Iterator<Item = &'a Path>,
+        scan: &Scan,
+    ) -> Result<usize> {
+        self.check_root()?;
+        let mut removed = 0;
+        for path in missing.filter(|path| scan.proves_gone(path)) {
+            self.set_aside(path)?;
+            removed += 1;
+        }
+        Ok(removed)
     }
 
     pub fn apply_changes(&mut self, paths: &[PathBuf]) -> Result<SyncReport> {
@@ -337,8 +404,11 @@ impl Library {
                         report.indexed += 1;
                     }
                 }
+                Err(error) if error.kind() != ErrorKind::NotFound || !self.root.is_dir() => {
+                    tracing::warn!(%error, path = %path.display(), "clip injoignable, gardé dans l'index");
+                }
                 _ => {
-                    if self.forget(path)? {
+                    if self.set_aside(path)? {
                         report.removed += 1;
                     }
                 }
@@ -366,17 +436,17 @@ impl Library {
             .filter(|parent| *parent != self.root)
             .and_then(Path::file_name)
             .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-        let thumbnail = paths::thumbnail_path(&file.path).ok().filter(|thumbnail| {
-            thumbnail.exists()
-                || thumbnail_from_file(&file.path, thumbnail)
-                    .inspect_err(|error| {
-                        tracing::debug!(%error, path = %file.path.display(), "miniature non créée");
-                    })
-                    .is_ok()
-        });
-        let thumbnail = thumbnail.map(|thumbnail| key(&thumbnail));
+        let thumbnail = paths::thumbnail_in(&self.thumbnails, &file.path);
+        let shown = thumbnail.exists()
+            || thumbnail_from_file(&file.path, &thumbnail)
+                .inspect_err(|error| {
+                    tracing::debug!(%error, path = %file.path.display(), "miniature non créée");
+                })
+                .is_ok();
+        let thumbnail = shown.then(|| key(&thumbnail));
         let tracks = serde_json::to_string(&info.tracks)
             .map_err(|error| EngineError::Library(error.to_string()))?;
+        let change = self.conn.unchecked_transaction().map_err(db_error)?;
         self.conn
             .execute(
                 "INSERT INTO clips (path, name, game, kind, modified_ms, size_bytes, duration_secs, tracks, thumbnail, fps)
@@ -397,7 +467,45 @@ impl Library {
                 ],
             )
             .map_err(db_error)?;
+        self.restore(&file.path)?;
+        change.commit().map_err(db_error)?;
         Ok(true)
+    }
+
+    fn restore(&self, path: &Path) -> Result<()> {
+        self.conn
+            .execute(
+                "UPDATE clips SET favorite = missing_clips.favorite, mix = missing_clips.mix
+                 FROM missing_clips WHERE clips.path = ?1 AND missing_clips.path = ?1",
+                params![key(path)],
+            )
+            .map_err(db_error)?;
+        self.drop_set_aside(path)
+    }
+
+    fn set_aside(&self, path: &Path) -> Result<bool> {
+        let change = self.conn.unchecked_transaction().map_err(db_error)?;
+        self.conn
+            .execute(
+                "INSERT OR REPLACE INTO missing_clips (path, favorite, mix)
+                 SELECT path, favorite, mix FROM clips
+                 WHERE path = ?1 AND (favorite OR mix IS NOT NULL)",
+                params![key(path)],
+            )
+            .map_err(db_error)?;
+        let forgotten = self.forget(path)?;
+        change.commit().map_err(db_error)?;
+        Ok(forgotten)
+    }
+
+    fn drop_set_aside(&self, path: &Path) -> Result<()> {
+        self.conn
+            .execute(
+                "DELETE FROM missing_clips WHERE path = ?1",
+                params![key(path)],
+            )
+            .map_err(db_error)?;
+        Ok(())
     }
 
     fn forget(&self, path: &Path) -> Result<bool> {
@@ -525,12 +633,10 @@ impl Library {
             return Err(EngineError::ClipNameTaken(name.to_owned()));
         }
         std::fs::rename(path, &renamed)?;
-        let thumbnail = match (paths::thumbnail_path(path), paths::thumbnail_path(&renamed)) {
-            (Ok(old), Ok(new)) if old.exists() => {
-                std::fs::rename(&old, &new).ok().map(|()| key(&new))
-            }
-            _ => None,
-        };
+        let old = paths::thumbnail_in(&self.thumbnails, path);
+        let new = paths::thumbnail_in(&self.thumbnails, &renamed);
+        let thumbnail = std::fs::rename(&old, &new).ok().map(|()| key(&new));
+        let change = self.conn.unchecked_transaction().map_err(db_error)?;
         self.conn
             .execute(
                 "UPDATE clips SET path = ?2, name = ?3, kind = ?4, thumbnail = ?5 WHERE path = ?1",
@@ -543,13 +649,14 @@ impl Library {
                 ],
             )
             .map_err(db_error)?;
+        self.drop_set_aside(&renamed)?;
+        change.commit().map_err(db_error)?;
         Ok(renamed)
     }
 
     pub fn forget_deleted(&self, path: &Path) -> Result<()> {
-        if let Ok(thumbnail) = paths::thumbnail_path(path) {
-            std::fs::remove_file(thumbnail).ok();
-        }
+        std::fs::remove_file(paths::thumbnail_in(&self.thumbnails, path)).ok();
+        self.drop_set_aside(path)?;
         self.forget(path).map(|_| ())
     }
 
@@ -635,6 +742,8 @@ impl Library {
 
 #[cfg(test)]
 mod tests {
+    use std::os::windows::fs::OpenOptionsExt;
+
     use rsmpeg::avcodec::AVPacket;
 
     use super::*;
@@ -684,9 +793,17 @@ mod tests {
     }
 
     fn library(dir: &Path) -> Library {
-        let mut library = Library::open(&dir.join("library.db"), dir.join("clips")).expect("open");
-        library.journal = None;
-        library
+        library_with(dir, None)
+    }
+
+    fn library_with(dir: &Path, journal: Option<Journal>) -> Library {
+        Library::open(
+            &dir.join("library.db"),
+            dir.join("clips"),
+            dir.join("thumbnails"),
+            journal,
+        )
+        .expect("open")
     }
 
     fn names(clips: &[Clip]) -> Vec<&str> {
@@ -750,6 +867,194 @@ mod tests {
         assert_eq!(all[0].game, "Fortnite");
         assert_eq!(all[0].kind, ClipKind::Replay);
         assert_eq!(all[0].tracks, ["Mix"]);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_recording_in_progress_is_neither_listed_nor_deleted() {
+        let dir = scratch("in-progress");
+        let clip = dir.join("clips").join("Jeu").join("Jeu_a.mp4");
+        write_clip(&clip, 1, 1);
+        let journal = Journal::at(dir.join("recordings.txt"));
+        journal.add(&clip).expect("add");
+        let mut library = library_with(&dir, Some(Journal::at(dir.join("recordings.txt"))));
+        assert_eq!(library.sync().expect("sync"), SyncReport::default());
+        let changed = library.apply_changes(std::slice::from_ref(&clip));
+        assert_eq!(changed.expect("changes"), SyncReport::default());
+
+        journal.remove(&clip).expect("remove");
+        assert_eq!(library.sync().expect("sync").indexed, 1);
+        assert_eq!(library.over_quota(0).expect("quota").len(), 1);
+        journal.add(&clip).expect("add again");
+        assert!(library.over_quota(0).expect("quota").is_empty());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_clips_folder_out_of_reach_never_empties_the_library() {
+        let dir = scratch("unreachable");
+        let clips = dir.join("clips");
+        let clip = clips.join("Jeu").join("Jeu_a.mp4");
+        write_clip(&clip, 1, 1);
+        let mut library = library(&dir);
+        library.sync().expect("sync");
+        library.set_favorite(&clip, true).expect("favorite");
+
+        let away = dir.join("away");
+        std::fs::rename(&clips, &away).expect("move away");
+        std::fs::write(&clips, b"").expect("block the folder");
+        assert!(library.sync().is_err());
+        library
+            .apply_changes(std::slice::from_ref(&clip))
+            .expect("changes");
+        assert!(library.contains(&clip).expect("contains"));
+
+        std::fs::remove_file(&clips).expect("unblock");
+        std::fs::rename(&away, &clips).expect("move back");
+        library.sync().expect("sync again");
+        let all = library.query(&ClipQuery::default()).expect("query");
+        assert_eq!(names(&all), ["Jeu_a"]);
+        assert!(all[0].favorite);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_clips_folder_moved_away_and_back_keeps_its_favorites() {
+        let dir = scratch("moved-away");
+        let clips = dir.join("clips");
+        let clip = clips.join("Jeu").join("Jeu_a.mp4");
+        write_clip(&clip, 1, 1);
+        let mut library = library(&dir);
+        library.sync().expect("sync");
+        library.set_favorite(&clip, true).expect("favorite");
+
+        let away = dir.join("away");
+        std::fs::rename(&clips, &away).expect("move away");
+        assert!(library.sync().is_err());
+        assert!(!clips.exists());
+        let emptied = library.forget_missing([clip.as_path()].into_iter(), &Scan::default());
+        assert!(emptied.is_err());
+
+        std::fs::rename(&away, &clips).expect("move back");
+        library.sync().expect("sync again");
+        assert!(library.favorite(&clip).expect("favorite"));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_clips_folder_recreated_while_away_gives_its_favorites_back() {
+        let dir = scratch("recreated");
+        let clips = dir.join("clips");
+        let clip = clips.join("Jeu").join("Jeu_a.mp4");
+        write_clip(&clip, 1, 1);
+        let mut library = library(&dir);
+        library.sync().expect("sync");
+        library.set_favorite(&clip, true).expect("favorite");
+        library.set_mix(&clip, "{}").expect("mix");
+
+        let away = dir.join("away");
+        std::fs::rename(&clips, &away).expect("move away");
+        write_clip(&clips.join("Jeu").join("Jeu_b.mp4"), 1, 0);
+        library.sync().expect("sync without the old clips");
+        let all = library.query(&ClipQuery::default()).expect("query");
+        assert_eq!(names(&all), ["Jeu_b"]);
+
+        std::fs::remove_dir_all(&clips).expect("remove");
+        std::fs::rename(&away, &clips).expect("move back");
+        library.sync().expect("sync again");
+        assert!(library.favorite(&clip).expect("favorite"));
+        assert_eq!(library.mix(&clip).expect("mix").as_deref(), Some("{}"));
+
+        library.set_favorite(&clip, false).expect("unfavorite");
+        write_clip(&clip, 2, 1);
+        library.sync().expect("sync a changed clip");
+        assert!(!library.favorite(&clip).expect("favorite"));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_return_cut_halfway_does_not_lose_the_favorite() {
+        let dir = scratch("return-cut");
+        let clip = dir.join("clips").join("Jeu").join("Jeu_a.mp4");
+        write_clip(&clip, 1, 1);
+        let mut library = library(&dir);
+        library.sync().expect("sync");
+        library.set_favorite(&clip, true).expect("favorite");
+        let away = dir.join("away.mp4");
+        std::fs::rename(&clip, &away).expect("move away");
+        library.sync().expect("sync without the clip");
+
+        std::fs::rename(&away, &clip).expect("move back");
+        library
+            .conn
+            .execute_batch(
+                "CREATE TRIGGER cut BEFORE UPDATE ON clips BEGIN SELECT RAISE(ABORT, 'cut'); END;",
+            )
+            .expect("trigger");
+        assert!(library.sync().is_err());
+        library
+            .conn
+            .execute_batch("DROP TRIGGER cut;")
+            .expect("drop");
+        library.sync().expect("sync again");
+        assert!(library.favorite(&clip).expect("favorite"));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_clip_deleted_on_purpose_leaves_no_favorite_to_a_new_one() {
+        let dir = scratch("deleted-favorite");
+        let clips = dir.join("clips").join("Jeu");
+        let (deleted, renamed) = (clips.join("Jeu_a.mp4"), clips.join("Jeu_b.mp4"));
+        write_clip(&deleted, 1, 1);
+        write_clip(&renamed, 1, 1);
+        let mut library = library(&dir);
+        library.sync().expect("sync");
+        for clip in [&deleted, &renamed] {
+            library.set_favorite(clip, true).expect("favorite");
+        }
+        std::fs::remove_file(&deleted).expect("remove");
+        library.forget_deleted(&deleted).expect("forget");
+        std::fs::remove_file(&renamed).expect("remove");
+        write_clip(&clips.join("Jeu_c.mp4"), 1, 1);
+        library.sync().expect("sync");
+        library
+            .rename(&clips.join("Jeu_c.mp4"), "Jeu_b")
+            .expect("rename");
+
+        write_clip(&deleted, 2, 0);
+        write_clip(&renamed, 2, 0);
+        library.sync().expect("sync the new clips");
+        for clip in [&deleted, &renamed] {
+            assert!(library.contains(clip).expect("contains"));
+            assert!(!library.favorite(clip).expect("favorite"));
+        }
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_game_folder_that_cannot_be_read_keeps_its_clips() {
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        let dir = scratch("locked-game");
+        let clips = dir.join("clips");
+        let clip = clips.join("Jeu").join("Jeu_a.mp4");
+        write_clip(&clip, 1, 1);
+        let mut library = library(&dir);
+        library.sync().expect("sync");
+        library.set_favorite(&clip, true).expect("favorite");
+
+        let lock = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+            .open(clips.join("Jeu"))
+            .expect("lock");
+        assert!(std::fs::read_dir(clips.join("Jeu")).is_err());
+        assert_eq!(library.sync().expect("locked").removed, 0);
+        drop(lock);
+
+        library.sync().expect("sync again");
+        assert!(library.favorite(&clip).expect("favorite"));
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -868,7 +1173,7 @@ mod tests {
                 )
             })
             .expect("old schema");
-        let library = Library::open(&db, dir.join("clips")).expect("open");
+        let library = library(&dir);
         assert_eq!(library.mix(Path::new("absent.mp4")).expect("mix"), None);
         std::fs::remove_dir_all(&dir).ok();
     }

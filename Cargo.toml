@@ -2,10 +2,11 @@
 resolver = "3"
 members = [
     "crates/engine",
+    "crates/app-core",
     "crates/cli",
     "app/src-tauri",
 ]
-default-members = ["crates/engine", "crates/cli"]
+default-members = ["crates/engine", "crates/app-core", "crates/cli"]
 exclude = ["third_party"]
 
 [workspace.package]
@@ -28,12 +29,14 @@ parking_lot = "0.12"
 clap = { version = "4.6", features = ["derive"] }
 rusqlite = { version = "0.41", features = ["bundled"] }
 notify = "8.2"
+url = "2.5"
 
 windows = "0.62.2"
 windows-capture = "2.0.1"
 wasapi = "0.26.0"
 
 palaclips-engine = { path = "crates/engine" }
+palaclips-app-core = { path = "crates/app-core" }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

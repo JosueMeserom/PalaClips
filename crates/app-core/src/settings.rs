@@ -118,7 +118,13 @@ pub fn load(path: &Path) -> Loaded {
                 problem: None,
             };
         }
-        Err(error) => return unreadable(path, &error.to_string()),
+        Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {
+            return unreadable(path, &error.to_string());
+        }
+        Err(error) => {
+            tracing::warn!(%error, path = %path.display(), "réglages non lus, fichier laissé intact");
+            return untouched(&error.to_string());
+        }
     };
     let value: Value = match serde_json::from_str(&text) {
         Ok(value) => value,
@@ -165,7 +171,10 @@ pub fn load(path: &Path) -> Loaded {
 
 fn unreadable(path: &Path, reason: &str) -> Loaded {
     let backup = path.with_extension("json.bak");
-    let kept = std::fs::rename(path, &backup).is_ok();
+    if let Err(error) = std::fs::rename(path, &backup) {
+        tracing::warn!(%error, reason, path = %path.display(), "réglages illisibles non mis de côté");
+        return untouched(reason);
+    }
     tracing::warn!(reason, path = %path.display(), "réglages illisibles, réinitialisés");
     Loaded {
         settings: Settings {
@@ -173,13 +182,22 @@ fn unreadable(path: &Path, reason: &str) -> Loaded {
             ..Settings::default()
         },
         writable: true,
-        problem: Some(if kept {
+        problem: Some(
             Localized::new("settings_unreadable_kept")
                 .with("detail", reason)
-                .with("backup", backup.display().to_string())
-        } else {
-            Localized::new("settings_unreadable").with("detail", reason)
-        }),
+                .with("backup", backup.display().to_string()),
+        ),
+    }
+}
+
+fn untouched(reason: &str) -> Loaded {
+    Loaded {
+        settings: Settings {
+            onboarded: true,
+            ..Settings::default()
+        },
+        writable: false,
+        problem: Some(Localized::new("settings_unreadable").with("detail", reason)),
     }
 }
 
@@ -214,6 +232,8 @@ pub fn save(path: &Path, settings: &Settings) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::os::windows::fs::OpenOptionsExt;
+
     use super::*;
 
     fn scratch(name: &str) -> PathBuf {
@@ -263,16 +283,20 @@ mod tests {
 
     #[test]
     fn restart_cases_match_the_engine() {
-        let cases: Value = serde_json::from_str(include_str!("../../src/lib/restart-cases.json"))
-            .expect("restart cases");
+        let cases: Value =
+            serde_json::from_str(include_str!("../../../app/src/lib/restart-cases.json"))
+                .expect("restart cases");
         let defaults = serde_json::to_value(EngineConfig::default()).expect("json");
         assert_eq!(
             cases["base"], defaults,
             "restart-cases.json base must be EngineConfig::default(): {defaults}"
         );
         for case in cases["cases"].as_array().expect("cases") {
-            let before = patched(&EngineConfig::default(), case["before"].clone())
-                .unwrap_or_else(|_| EngineConfig::default());
+            let before = case
+                .get("before")
+                .map_or_else(EngineConfig::default, |before| {
+                    patched(&EngineConfig::default(), before.clone()).expect("before")
+                });
             let after = patched(&before, case["after"].clone()).expect("after");
             assert_eq!(
                 palaclips_engine::engine::needs_restart(&before, &after),
@@ -402,6 +426,28 @@ mod tests {
         assert!(loaded.problem.is_some());
         assert!(path.with_extension("json.bak").exists());
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn settings_locked_by_another_program_are_never_written_over() {
+        const NOTHING: u32 = 0;
+        const FILE_SHARE_DELETE: u32 = 4;
+        for shared in [NOTHING, FILE_SHARE_DELETE] {
+            let path = scratch("locked");
+            std::fs::write(&path, "{}").expect("write");
+            let lock = std::fs::OpenOptions::new()
+                .read(true)
+                .share_mode(shared)
+                .open(&path)
+                .expect("lock");
+            let loaded = load(&path);
+            assert!(!loaded.writable);
+            assert_eq!(loaded.problem.expect("problem").code, "settings_unreadable");
+            drop(lock);
+            assert!(path.exists());
+            assert!(load(&path).problem.is_none());
+            assert!(!path.with_extension("json.bak").exists());
+        }
     }
 
     #[test]

@@ -112,8 +112,12 @@ pub fn thumbnail_dir() -> Result<PathBuf> {
 }
 
 pub fn thumbnail_path(clip: &Path) -> Result<PathBuf> {
+    Ok(thumbnail_in(&thumbnail_dir()?, clip))
+}
+
+pub fn thumbnail_in(dir: &Path, clip: &Path) -> PathBuf {
     let name = clip.file_stem().unwrap_or_default();
-    Ok(thumbnail_dir()?.join(name).with_extension("jpg"))
+    dir.join(name).with_extension("jpg")
 }
 
 pub fn game_label(exe_name: &str) -> String {

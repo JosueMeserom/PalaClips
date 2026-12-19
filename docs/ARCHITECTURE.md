@@ -32,8 +32,22 @@ ouverte (APP-02, PERF-01).
 |---|---|---|
 | `crates/engine` | Capture, audio, encodage, replay, mux, sources, bibliothèque de clips | **Non, jamais** |
 | `crates/cli` | Banc de test du moteur, une sous-commande par phase | Non |
-| `app/src-tauri` | Shell : commandes, événements, zone de notification, raccourcis, plugins | Oui |
+| `crates/app-core` | Logique de l'app : réglages, état, réactions aux événements du moteur, bibliothèque, export, compression, raccourcis, textes, règles d'affichage (`view`) | **Non, jamais** |
+| `app/src-tauri` | Shell : commandes, événements, fenêtre, zone de notification, toasts, plugins | Oui |
 | `app/src` | UI React 19 + TypeScript + Tailwind 4 | - |
+
+`AppCore` (`crates/app-core/src/app/`) tient les réglages, le moteur et l'`AppStatus`. Il parle au
+système par le trait `Shell` (`shell.rs`) : émettre un `AppEvent`, afficher un toast, jouer un son,
+rafraîchir la zone de notification, prendre ou rendre un raccourci. `TauriShell`
+(`app/src-tauri/src/shell.rs`) est sa seule implémentation hors des tests. Presque toutes les
+commandes Tauri ne font qu'appeler `AppCore` ; l'état du stockage et de la mémoire, le choix d'une
+appli, le démarrage avec Windows et le menu de la zone de notification restent dans `app/src-tauri`.
+
+`crates/app-core/src/view/` contient les règles d'affichage sans interface : formats, dates, grille de
+la galerie, vumètres, mixage du lecteur, glisser, brouillons de compression, garde de sortie. L'UI
+React a encore ses propres versions dans `app/src/lib/`. Les tests de logique existent des deux côtés ;
+pour les formats et la galerie, le crate compare ses résultats à `crates/app-core/fixtures/formats.json`,
+relevé sur le code TypeScript : un changement de `format.ts` ou `gallery.ts` est à reporter à la main.
 
 Modules du moteur (`crates/engine/src/`) :
 
@@ -303,8 +317,8 @@ est enregistré, micro compris (comme la piste 1 d'OBS envoyée au stream).
 
 ## 6. IPC (contrat)
 
-Source de vérité : `app/src-tauri/src/commands.rs`, `crates/engine/src/events.rs`,
-miroir TypeScript `app/src/lib/ipc.ts`.
+Source de vérité : `app/src-tauri/src/commands.rs`, `app/src-tauri/src/shell.rs` (noms des
+événements), `crates/app-core/src/shell.rs`, `crates/engine/src/events.rs`, miroir TypeScript `app/src/lib/ipc.ts`.
 
 Textes : aucune phrase affichée ne traverse l'IPC. Une erreur de commande est un
 `Localized { code, params }` ; le front l'affiche par `messages.<code>` de
@@ -401,7 +415,8 @@ regroupés en 200 ms) : État relit `list_recent_clips` et `storage_status`, la 
 `list_clips` et ferme le lecteur si son clip est parti, le choix des clips à compresser se
 recharge et les brouillons de compression d'un fichier disparu passent en erreur. Toute action sur
 un clip connu dont le fichier n'existe plus (`known_clip`) répond `file_missing` et retire le clip
-de la bibliothèque, ce qui relance l'événement.
+de la bibliothèque, ce qui relance l'événement. Si c'est le dossier des clips qui est inaccessible,
+la réponse est `clips_folder_unreachable { dir }` et le clip reste dans la bibliothèque.
 
 `performance_stats { cpu_percent, cpu_max_percent, engine_bytes, buffer_bytes, buffered_secs,
 capture: { encoder, width, height, fps, repeated_percent, late_total, late_last_minute,
@@ -430,10 +445,13 @@ restent lisibles), `disk_almost_full { free_mb }` (moins de 2 Go libres pendant 
 enregistrement, une fois), `recording_recovered { name }` (enregistrement interrompu remuxé au
 démarrage, REC-06), `clip_too_short` (info :
 moins de 3 s à sauvegarder, aucun clip ; pas de notification), `calibration_running` (info :
-sauvegarde demandée pendant un calibrage, rien n'est sauvegardé), `settings_unreadable` /
-`settings_unreadable_kept` (réglages illisibles, mis de côté en `settings.json.bak`),
+sauvegarde demandée pendant un calibrage, rien n'est sauvegardé), `settings_unreadable { detail }`
+(fichier de réglages impossible à lire : laissé intact, réglages par défaut en lecture seule),
+`settings_unreadable_kept` (contenu illisible, mis de côté en `settings.json.bak`),
 `settings_newer` (version plus récente, fichier laissé intact), `settings_dir_missing`,
-`quota_deleted { count, size_mb }` (clips supprimés définitivement par le quota).
+`quota_deleted { count, size_mb }` (clips supprimés définitivement par le quota),
+`clips_folder_unreachable { dir }` et `library_failed { detail }` (bibliothèque non chargée ;
+retirées par `alert_cleared` dès qu'un chargement réussit).
 Erreurs de compression (v1.2) : `not_a_video`, `target_too_small { min_mb }`, `over_target`,
 `compress_cancelled`.
 Paramètres : `replay_stopped`, `replay_arm_failed`, `clip_save_failed { reason }`,
@@ -467,9 +485,9 @@ Raccourci global : `tauri-plugin-global-shortcut` 2.4, côté Rust seulement ; `
 
 | Quoi | Où |
 |---|---|
-| Réglages (`settings.json` : `{ schema_version, engine, feedback, hotkeys, theme, language, onboarded }`, format 2 : noms de pistes par défaut à `null`, versionné ; illisible → `.bak` + défauts ; version plus récente → défauts sans écraser) | `%APPDATA%\com.palawi.palaclips\` |
-| Journaux (`tracing` sans couleurs, filtre `warn,palaclips_engine=info,palaclips_app_lib=info` ou `RUST_LOG` ; un fichier `palaclips.AAAA-MM-JJ.log` par jour, 7 gardés ; les paniques y sont écrites) | `%LOCALAPPDATA%\com.palawi.palaclips\logs\` (ou `<dossier>\local\logs\`) |
-| Index de la bibliothèque (SQLite, table `clips` : chemin, nom, jeu, type, date, taille, durée, pistes, miniature, favori ; WAL) | `library.db` à côté de `settings.json` (`%APPDATA%\com.palawi.palaclips\`, ou `PALACLIPS_CONFIG_DIR`) ; le dossier des clips reste la source de vérité |
+| Réglages (`settings.json` : `{ schema_version, engine, feedback, hotkeys, theme, language, onboarded }`, format 2 : noms de pistes par défaut à `null`, versionné ; contenu illisible → `.bak` + défauts ; lecture impossible → défauts sans écraser ; version plus récente → défauts sans écraser) | `%APPDATA%\com.palawi.palaclips\` |
+| Journaux (`tracing` sans couleurs, filtre `warn,palaclips_engine=info,palaclips_app_core=info,palaclips_app_lib=info` ou `RUST_LOG` ; un fichier `palaclips.AAAA-MM-JJ.log` par jour, 7 gardés ; les paniques y sont écrites) | `%LOCALAPPDATA%\com.palawi.palaclips\logs\` (ou `<dossier>\local\logs\`) |
+| Index de la bibliothèque (SQLite, table `clips` : chemin, nom, jeu, type, date, taille, durée, pistes, miniature, favori, mixage ; table `missing_clips` : favori et mixage des clips introuvables, rendus à leur retour ; WAL) | `library.db` à côté de `settings.json` (`%APPDATA%\com.palawi.palaclips\`, ou `PALACLIPS_CONFIG_DIR`) ; le dossier des clips reste la source de vérité |
 | Miniatures, pistes extraites, proxys | `%LOCALAPPDATA%\com.palawi.palaclips\cache\` (miniatures : `thumbnails\<nom du clip>.jpg`, 480 px, dernière image clé, écrites à la sauvegarde) ; avec `PALACLIPS_CONFIG_DIR`, `<dossier>\local\cache\`, pour qu'aucun fichier de test ne sorte du dossier isolé ; le dossier des miniatures est autorisé au protocole `asset` au démarrage |
 | Buffer de replay sur disque | `%LOCALAPPDATA%\com.palawi.palaclips\replay\` (ou `<dossier>\local\replay\`) |
 | Migration (premier lancement après le passage des données sous l'identifiant de l'app, à chaque démarrage tant qu'il reste quelque chose à déplacer) | `settings.json`, `.bak`, `library.db` (+ `-wal`, `-shm`), `recordings.txt` de `%APPDATA%\PalaClips\`, puis `cache\` et `replay\` de `%LOCALAPPDATA%\PalaClips\`, déplacés vers les dossiers ci-dessus (`migrate::migrate_data`) ; un fichier déjà présent à l'arrivée n'est jamais écrasé ; chemins des miniatures réécrits dans `library.db` ; seuls ces fichiers et sous-dossiers bougent : un fichier inconnu reste en place, `%APPDATA%\PalaClips` est supprimé seulement s'il est vide, et `%LOCALAPPDATA%\PalaClips` (dossier d'installation) n'est jamais supprimé ni renommé. Jamais en mode isolé |

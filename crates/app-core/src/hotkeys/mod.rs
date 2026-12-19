@@ -1,8 +1,11 @@
+mod shortcut;
+
 use std::str::FromStr;
 
 use palaclips_engine::events::Localized;
 use serde::{Deserialize, Serialize};
-use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
+
+pub use shortcut::{Key, Modifiers, Shortcut};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -41,6 +44,20 @@ impl Default for Hotkeys {
 }
 
 impl Hotkeys {
+    pub fn from_bindings(bindings: &[(HotkeyAction, Shortcut)]) -> Self {
+        let keys = |wanted| {
+            bindings
+                .iter()
+                .find(|(action, _)| *action == wanted)
+                .map(|(_, shortcut)| canonical(shortcut))
+        };
+        Self {
+            save_replay: keys(HotkeyAction::SaveReplay),
+            toggle_replay: keys(HotkeyAction::ToggleReplay),
+            toggle_recording: keys(HotkeyAction::ToggleRecording),
+        }
+    }
+
     pub fn bindings(&self) -> Vec<(HotkeyAction, &str)> {
         [
             (HotkeyAction::SaveReplay, self.save_replay.as_deref()),
@@ -56,104 +73,53 @@ impl Hotkeys {
     }
 }
 
-const SYSTEM_SHORTCUTS: &[(Modifiers, Code)] = &[
-    (Modifiers::ALT, Code::F4),
-    (Modifiers::ALT, Code::Tab),
-    (Modifiers::ALT, Code::Escape),
-    (Modifiers::ALT, Code::Space),
-    (Modifiers::ALT, Code::Enter),
-    (Modifiers::CONTROL, Code::Escape),
-    (Modifiers::CONTROL.union(Modifiers::SHIFT), Code::Escape),
-    (Modifiers::CONTROL.union(Modifiers::ALT), Code::Delete),
+const SYSTEM_SHORTCUTS: &[(Modifiers, &str)] = &[
+    (Modifiers::ALT, "F4"),
+    (Modifiers::ALT, "Tab"),
+    (Modifiers::ALT, "Escape"),
+    (Modifiers::ALT, "Space"),
+    (Modifiers::ALT, "Enter"),
+    (Modifiers::CTRL, "Escape"),
+    (Modifiers::CTRL_SHIFT, "Escape"),
+    (Modifiers::CTRL_ALT, "Delete"),
 ];
-
-fn is_function_key(code: Code) -> bool {
-    matches!(
-        code,
-        Code::F13
-            | Code::F14
-            | Code::F15
-            | Code::F16
-            | Code::F17
-            | Code::F18
-            | Code::F19
-            | Code::F20
-            | Code::F21
-            | Code::F22
-            | Code::F23
-            | Code::F24
-    )
-}
-
-fn types_text(code: Code) -> bool {
-    let name = format!("{code:?}");
-    name.starts_with("Key")
-        || name.starts_with("Digit")
-        || matches!(
-            code,
-            Code::Space
-                | Code::Minus
-                | Code::Equal
-                | Code::Comma
-                | Code::Period
-                | Code::Slash
-                | Code::Semicolon
-                | Code::Quote
-                | Code::Backquote
-                | Code::BracketLeft
-                | Code::BracketRight
-                | Code::Backslash
-                | Code::IntlBackslash
-        )
-}
 
 pub fn parse(keys: &str) -> Result<Shortcut, Localized> {
     let refused = |text: Localized| Err(text.with("keys", keys));
     let Ok(shortcut) = Shortcut::from_str(keys.trim()) else {
         return refused(Localized::new("hotkey_unrecognized"));
     };
-    let mods = shortcut.mods;
-    let key = shortcut.key;
-    if key == Code::Tab {
+    let Shortcut { modifiers, key } = shortcut;
+    if key.code() == "Tab" {
         return refused(Localized::new("hotkey_tab"));
     }
-    if mods.contains(Modifiers::SUPER) {
+    if modifiers.windows {
         return refused(Localized::new("hotkey_windows_key"));
     }
-    if SYSTEM_SHORTCUTS
-        .iter()
-        .any(|(system_mods, system_key)| *system_mods == mods && *system_key == key)
-    {
+    if SYSTEM_SHORTCUTS.contains(&(modifiers, key.code())) {
         return refused(Localized::new("hotkey_system"));
     }
-    if mods.is_empty() && !is_function_key(key) {
+    if modifiers == Modifiers::NONE && !key.is_spare_function_key() {
         return refused(Localized::new("hotkey_needs_modifier"));
     }
-    if mods == Modifiers::SHIFT && types_text(key) {
+    if modifiers == Modifiers::SHIFT && key.types_text() {
         return refused(Localized::new("hotkey_shift_types"));
     }
     Ok(shortcut)
 }
 
 pub fn canonical(shortcut: &Shortcut) -> String {
-    let mut parts = Vec::new();
-    if shortcut.mods.contains(Modifiers::CONTROL) {
-        parts.push("Ctrl".to_owned());
-    }
-    if shortcut.mods.contains(Modifiers::ALT) {
-        parts.push("Alt".to_owned());
-    }
-    if shortcut.mods.contains(Modifiers::SHIFT) {
-        parts.push("Shift".to_owned());
-    }
-    let key = format!("{:?}", shortcut.key);
-    let key = key
-        .strip_prefix("Key")
-        .or_else(|| key.strip_prefix("Digit"))
-        .unwrap_or(&key)
-        .to_owned();
-    parts.push(key);
-    parts.join("+")
+    let Shortcut { modifiers, key } = shortcut;
+    [
+        (modifiers.ctrl, "Ctrl"),
+        (modifiers.alt, "Alt"),
+        (modifiers.shift, "Shift"),
+        (true, key.short_name()),
+    ]
+    .into_iter()
+    .filter_map(|(held, name)| held.then_some(name))
+    .collect::<Vec<_>>()
+    .join("+")
 }
 
 pub fn validate(hotkeys: &Hotkeys) -> Result<Vec<(HotkeyAction, Shortcut)>, Localized> {
