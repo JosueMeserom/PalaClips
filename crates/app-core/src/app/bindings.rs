@@ -90,6 +90,10 @@ impl AppCore {
         }
         let saved = Hotkeys::from_bindings(&bindings);
         self.update(|settings| settings.hotkeys = saved)
+            .inspect_err(|_| {
+                self.suspend_hotkeys();
+                self.register_hotkeys(&previous);
+            })
     }
 }
 
@@ -97,7 +101,8 @@ impl AppCore {
 mod tests {
     use super::*;
     use crate::AppEvent;
-    use crate::testing::TestApp;
+    use crate::app::AppPaths;
+    use crate::testing::{FakeShell, Scratch, TestApp};
 
     fn hotkeys(save_replay: &str) -> Hotkeys {
         Hotkeys {
@@ -137,6 +142,22 @@ mod tests {
         assert_eq!(app.shell.registered(), before);
         assert_eq!(app.core.hotkeys(), Hotkeys::default());
         assert!(app.core.unavailable_hotkeys().is_empty());
+    }
+
+    #[test]
+    fn shortcuts_that_cannot_be_saved_give_way_to_the_previous_ones() {
+        let dir = Scratch::new("unsaved-hotkeys");
+        std::fs::write(dir.join("settings.json"), r#"{ "schema_version": 99 }"#).expect("write");
+        let shell = FakeShell::default();
+        let (core, _) = AppCore::load(Box::new(shell.clone()), AppPaths::Inside(dir.to_path_buf()));
+        core.resume_hotkeys();
+        let before = shell.registered();
+        let refused = core
+            .set_hotkeys(&hotkeys("Ctrl+Shift+S"))
+            .expect_err("read only");
+        assert_eq!(refused.code, "settings_read_only");
+        assert_eq!(shell.registered(), before);
+        assert_eq!(core.hotkeys(), Hotkeys::default());
     }
 
     #[test]
