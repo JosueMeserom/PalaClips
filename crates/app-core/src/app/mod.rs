@@ -220,6 +220,16 @@ impl AppCore {
         self.shell.emit(&AppEvent::Engine(event));
     }
 
+    pub(crate) fn clear_alert(&self, code: &'static str) {
+        let shown = self
+            .status
+            .lock()
+            .is_ok_and(|status| status.alerts.iter().any(|alert| alert.text.code == code));
+        if shown {
+            self.publish(EngineEvent::AlertCleared { code });
+        }
+    }
+
     pub fn status(&self) -> Result<AppStatus, Localized> {
         self.status
             .lock()

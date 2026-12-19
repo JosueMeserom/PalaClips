@@ -594,6 +594,7 @@
     "clip_cut_short": "Clip stopped early: {reason}. The start is kept.",
     "compress_cancelled": "Compression cancelled.",
     "file_missing": "This file no longer exists: it was deleted or moved.",
+    "clips_folder_unreachable": "The clips folder can't be reached: {dir}. Reconnect the drive and restart PalaClips, or choose another folder in the settings.",
     "not_a_video": "This file has no readable video track.",
     "target_too_small": "Target too small for this length: it needs at least {min_mb} MB.",
     "over_target": "The file is still over the target after three attempts: pick a lower resolution or a larger target.",

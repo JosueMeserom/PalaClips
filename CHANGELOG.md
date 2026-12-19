@@ -8,8 +8,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 ### Corrigé
 - Compression de plusieurs fichiers : si l'un d'eux est illisible, aucun n'entre dans la file. Avant,
   ceux placés avant lui y restaient sans démarrer, et un nouvel essai les ajoutait une deuxième fois.
-- Dossier des clips inaccessible au lancement (disque débranché) : la galerie garde ses clips, leurs
-  favoris et leurs mixages, et une alerte donne la cause. Avant, la bibliothèque se vidait.
+- Dossier des clips inaccessible (disque débranché) : la galerie garde ses clips, leurs favoris et
+  leurs mixages, et un message dit quoi faire. Avant, la bibliothèque se vidait.
 - Réglages illisibles au lancement parce qu'un autre programme tient le fichier : PalaClips n'écrit
   plus par-dessus et demande de relancer.
 

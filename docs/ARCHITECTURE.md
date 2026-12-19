@@ -415,7 +415,8 @@ regroupés en 200 ms) : État relit `list_recent_clips` et `storage_status`, la 
 `list_clips` et ferme le lecteur si son clip est parti, le choix des clips à compresser se
 recharge et les brouillons de compression d'un fichier disparu passent en erreur. Toute action sur
 un clip connu dont le fichier n'existe plus (`known_clip`) répond `file_missing` et retire le clip
-de la bibliothèque, ce qui relance l'événement.
+de la bibliothèque, ce qui relance l'événement. Si c'est le dossier des clips qui est inaccessible,
+la réponse est `clips_folder_unreachable { dir }` et le clip reste dans la bibliothèque.
 
 `performance_stats { cpu_percent, cpu_max_percent, engine_bytes, buffer_bytes, buffered_secs,
 capture: { encoder, width, height, fps, repeated_percent, late_total, late_last_minute,
@@ -447,7 +448,9 @@ moins de 3 s à sauvegarder, aucun clip ; pas de notification), `calibration_run
 sauvegarde demandée pendant un calibrage, rien n'est sauvegardé), `settings_unreadable` /
 `settings_unreadable_kept` (réglages illisibles, mis de côté en `settings.json.bak`),
 `settings_newer` (version plus récente, fichier laissé intact), `settings_dir_missing`,
-`quota_deleted { count, size_mb }` (clips supprimés définitivement par le quota).
+`quota_deleted { count, size_mb }` (clips supprimés définitivement par le quota),
+`clips_folder_unreachable { dir }` et `library_failed { detail }` (bibliothèque non chargée ;
+retirées par `alert_cleared` dès qu'un chargement réussit).
 Erreurs de compression (v1.2) : `not_a_video`, `target_too_small { min_mb }`, `over_target`,
 `compress_cancelled`.
 Paramètres : `replay_stopped`, `replay_arm_failed`, `clip_save_failed { reason }`,

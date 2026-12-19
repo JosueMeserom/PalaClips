@@ -13,6 +13,11 @@ use crate::status::alert;
 use crate::{AppCore, explorer, internal_error};
 
 const TRACK_CACHE_BYTES: u64 = 2_000_000_000;
+const FOLDER_UNREACHABLE: &str = "clips_folder_unreachable";
+
+fn folder_unreachable(root: &Path) -> Localized {
+    Localized::new(FOLDER_UNREACHABLE).with("dir", root.display().to_string())
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct TrackMix {
@@ -106,7 +111,13 @@ impl AppCore {
                 }
             }
         }
-        let report = self.with_library(Library::sync)?;
+        let report = self.with_library(Library::sync).map_err(|error| {
+            if root.is_dir() {
+                return error;
+            }
+            tracing::warn!(%error, "dossier des clips inaccessible");
+            folder_unreachable(&root)
+        })?;
         tracing::info!(?report, root = %root.display(), "bibliothèque des clips synchronisée");
         let deleted = self.enforce_quota();
         self.emit_library(&deleted);
@@ -119,17 +130,25 @@ impl AppCore {
         if let Ok(mut current) = self.library_watch.lock() {
             *current = Some(watching);
         }
+        for code in ["library_failed", FOLDER_UNREACHABLE] {
+            self.clear_alert(code);
+        }
         Ok(())
     }
 
     pub(crate) fn library_changed(&self, paths: &[PathBuf]) {
-        match self.with_library(|library| library.apply_changes(paths)) {
-            Ok(_) => {
-                let mut removed: Vec<PathBuf> = paths
-                    .iter()
-                    .filter(|path| !path.exists())
-                    .cloned()
-                    .collect();
+        let gone = self.with_library(|library| {
+            library.apply_changes(paths)?;
+            let mut gone = Vec::new();
+            for path in paths {
+                if !path.exists() && !library.contains(path)? {
+                    gone.push(path.clone());
+                }
+            }
+            Ok(gone)
+        });
+        match gone {
+            Ok(mut removed) => {
                 removed.extend(self.enforce_quota());
                 self.emit_library(&removed);
             }
@@ -170,7 +189,11 @@ impl AppCore {
         }
         if !path.is_file() {
             self.library_changed(std::slice::from_ref(&path));
-            return Err(Localized::new("file_missing"));
+            return Err(if self.with_library(|library| library.contains(&path))? {
+                folder_unreachable(&self.clips_root()?)
+            } else {
+                Localized::new("file_missing")
+            });
         }
         Ok(path)
     }
@@ -408,18 +431,21 @@ mod tests {
         let events = app.shell.events();
         assert!(events.iter().any(|event| matches!(
             event,
-            AppEvent::Engine(EngineEvent::Alert { text, .. }) if text.code == "library_failed"
+            AppEvent::Engine(EngineEvent::Alert { text, .. }) if text.code == FOLDER_UNREACHABLE
         )));
         assert!(
             events
                 .iter()
                 .any(|event| matches!(event, AppEvent::LibraryChanged(_)))
         );
-        assert!(
-            app.core
-                .with_library(|library| library.contains(&clip))
-                .expect("contains")
-        );
+        assert_eq!(code(app.core.get_clip(&text(&clip))), FOLDER_UNREACHABLE);
+        assert!(app.shell.removed_clips().is_empty());
+
+        std::fs::remove_file(&root).expect("unblock");
+        std::fs::rename(&away, &root).expect("move back");
+        app.core.reload_library();
+        assert!(app.core.status().expect("status").alerts.is_empty());
+        app.core.get_clip(&text(&clip)).expect("clip");
     }
 
     #[test]
@@ -427,6 +453,7 @@ mod tests {
         let app = TestApp::new("vanished");
         let clip = app.clip("vanished");
         app.core.open_library().expect("library");
+        *app.core.library_watch.lock().expect("watch") = None;
         std::fs::remove_file(&clip).expect("remove");
         app.shell.clear();
         assert_eq!(code(app.core.get_clip(&text(&clip))), "file_missing");
@@ -480,6 +507,7 @@ mod tests {
         let favorite = app.clip("favorite");
         let old = app.clip("old");
         app.core.open_library().expect("library");
+        *app.core.library_watch.lock().expect("watch") = None;
         app.core
             .set_clip_favorite(&text(&favorite), true)
             .expect("favorite");
