@@ -6,6 +6,7 @@ pub const CHANNELS: usize = 2;
 const RAMP_SECS: f32 = 0.015;
 const SILENCE: f32 = 1e-4;
 const JITTER_FRAMES: u64 = 240;
+const LATE_TRACK_FRAMES: usize = 2 * RATE as usize;
 
 #[derive(Debug)]
 struct Voice {
@@ -25,6 +26,7 @@ impl Voice {
 pub struct Voices {
     voices: Vec<Voice>,
     position: i64,
+    reached: i64,
     ended: bool,
 }
 
@@ -42,6 +44,7 @@ impl Voices {
         Self {
             voices,
             position: 0,
+            reached: 0,
             ended: false,
         }
     }
@@ -58,6 +61,7 @@ impl Voices {
 
     pub fn seek(&mut self, frame: i64) {
         self.position = frame;
+        self.reached = frame;
         self.ended = false;
         for voice in &mut self.voices {
             voice.samples.clear();
@@ -66,7 +70,12 @@ impl Voices {
         }
     }
 
-    pub fn end(&mut self) {
+    pub fn reach(&mut self, frame: i64) {
+        self.reached = self.reached.max(frame);
+    }
+
+    pub fn end(&mut self, frame: i64) {
+        self.reach(frame);
         self.ended = true;
     }
 
@@ -88,12 +97,16 @@ impl Voices {
     }
 
     pub fn buffered(&self) -> usize {
-        let frames = self.voices.iter().map(Voice::frames);
+        let silent = (self.reached - self.position).max(0) as usize;
+        let frames = || self.voices.iter().map(Voice::frames);
+        let longest = frames().max().unwrap_or(0).max(silent);
         if self.ended {
-            frames.max().unwrap_or(0)
-        } else {
-            frames.min().unwrap_or(0)
+            return longest;
         }
+        frames()
+            .min()
+            .unwrap_or(silent)
+            .max(longest.saturating_sub(LATE_TRACK_FRAMES))
     }
 
     pub fn finished(&self) -> bool {
@@ -152,9 +165,36 @@ mod tests {
         assert_eq!(voices.buffered(), 0);
         voices.push(1, 0, &[0.25; 4]);
         assert_eq!(played(&mut voices, 8), [0.75; 4]);
-        voices.end();
+        voices.end(0);
         assert!(!voices.finished());
         assert_eq!(played(&mut voices, 8), [0.5; 4]);
+        assert!(voices.finished());
+    }
+
+    #[test]
+    fn a_track_that_stops_before_the_others_does_not_stop_playback() {
+        let late = LATE_TRACK_FRAMES;
+        let mut voices = Voices::new(&[1.0, 1.0]);
+        voices.push(0, 0, &vec![0.5; (late + 10) * CHANNELS]);
+        voices.push(1, 0, &[0.25; 4]);
+        assert_eq!(
+            played(&mut voices, 20),
+            [vec![0.75; 4], vec![0.5; 16]].concat()
+        );
+        voices.push(1, 1_010, &[0.25; 2]);
+        let heard = played(&mut voices, 2_000);
+        assert_eq!(heard.len(), 1_001 * CHANNELS);
+        assert_eq!(heard[1_998..], [0.5, 0.5, 0.75, 0.75]);
+    }
+
+    #[test]
+    fn a_clip_without_sound_is_silent_up_to_its_last_image() {
+        let mut voices = Voices::new(&[]);
+        assert_eq!(voices.buffered(), 0);
+        voices.reach(4);
+        assert_eq!(played(&mut voices, 3), [0.0; 6]);
+        voices.end(6);
+        assert_eq!(played(&mut voices, 10), [0.0; 6]);
         assert!(voices.finished());
     }
 
