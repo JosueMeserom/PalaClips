@@ -48,6 +48,7 @@ component Meter inherits Rectangle {
     accessible-label: root.label;
     accessible-value: round(root.level * 100) + " %";
     Text {
+        x: 0px;
         width: 140px;
         text: root.label;
         color: #c3c7d4;
@@ -71,11 +72,27 @@ component Meter inherits Rectangle {
 
 component ClipCard inherits Rectangle {
     in property <Card> card;
+    property <bool> opened;
     border-radius: 8px;
     background: #1c1e26;
     clip: true;
     accessible-role: button;
     accessible-label: root.card.title;
+    accessible-action-default => { root.open(); }
+    function open() {
+        root.opened = !root.opened;
+        focus.focus();
+    }
+    focus := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == Key.Space) {
+                root.open();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    TouchArea { clicked => { root.open(); } }
     VerticalLayout {
         Image {
             height: 135px;
@@ -89,6 +106,11 @@ component ClipCard inherits Rectangle {
             horizontal-alignment: center;
             overflow: elide;
         }
+    }
+    Rectangle {
+        border-radius: 8px;
+        border-width: focus.has-focus ? 2px : root.opened ? 1px : 0px;
+        border-color: focus.has-focus ? #7aa2ff : #57c98a;
     }
 }
 
