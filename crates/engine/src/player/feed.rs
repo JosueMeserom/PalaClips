@@ -2,8 +2,8 @@ use std::path::Path;
 
 use super::reader::{Item, Reader};
 use super::state::{Event, Shared, State, frame_at};
+use crate::decode::seconds;
 use crate::error::Result;
-use crate::library::seconds;
 
 pub(super) fn run(shared: &Shared, path: &Path) {
     if let Err(error) = open(shared, path).and_then(|reader| feed(shared, reader)) {

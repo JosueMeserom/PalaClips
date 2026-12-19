@@ -8,8 +8,8 @@ use rsmpeg::ffi;
 use rsmpeg::swresample::SwrContext;
 
 use super::voices::RATE;
+use crate::decode::{decoder, frames, interleaved, open_input, seconds, timestamp};
 use crate::error::{EngineError, Result};
-use crate::library::{decoder, frames, interleaved, open_input, seconds, timestamp};
 
 #[derive(Debug)]
 pub enum Item {

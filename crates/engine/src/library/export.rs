@@ -1,24 +1,24 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use rsmpeg::avcodec::{AVCodec, AVCodecContext, AVCodecParameters, AVPacket};
+use rsmpeg::avcodec::{AVCodecContext, AVCodecParameters, AVPacket};
 use rsmpeg::avformat::AVFormatContextInput;
-use rsmpeg::avutil::{AVChannelLayout, AVFrame, AVRational};
-use rsmpeg::error::RsmpegError;
+use rsmpeg::avutil::{AVFrame, AVRational};
 use rsmpeg::ffi;
 use rsmpeg::swresample::SwrContext;
 use rsmpeg::swscale::SwsContext;
 use serde::Deserialize;
 
-use super::media::open_input;
 use super::stream_title;
+use crate::audio::{CHANNELS, SAMPLE_RATE};
 use crate::config::EncoderChoice;
+use crate::decode::{decoder, ffmpeg_error, frames, interleaved, open_input, seconds, timestamp};
 use crate::encode::{AacEncoder, EncoderInfo, Size, SystemFrameEncoder, codec_of_id, pick_encoder};
 use crate::error::{EngineError, Result};
 use crate::mux::{Mp4Writer, MuxStream};
 
-pub(super) const MIX_RATE: u32 = 48_000;
-pub(super) const MIX_CHANNELS: usize = 2;
+pub(super) const MIX_RATE: u32 = SAMPLE_RATE;
+pub(super) const MIX_CHANNELS: usize = CHANNELS;
 const AUDIO_LEAD_SECS: f64 = 0.03;
 const MIN_EXPORT_SECS: f64 = 0.5;
 
@@ -59,48 +59,6 @@ pub fn export_clip(
         Err(error) => {
             std::fs::remove_file(&partial).ok();
             Err(error)
-        }
-    }
-}
-
-pub(super) fn ffmpeg_error(error: RsmpegError) -> EngineError {
-    EngineError::Mux(error.to_string())
-}
-
-pub(crate) fn seconds(ts: i64, base: AVRational) -> f64 {
-    ts as f64 * f64::from(base.num) / f64::from(base.den.max(1))
-}
-
-pub(crate) fn timestamp(seconds: f64, base: AVRational) -> i64 {
-    (seconds * f64::from(base.den) / f64::from(base.num.max(1))).round() as i64
-}
-
-pub(crate) fn decoder(
-    parameters: &AVCodecParameters,
-    time_base: AVRational,
-) -> Result<AVCodecContext> {
-    let codec = AVCodec::find_decoder(parameters.codec_id)
-        .ok_or_else(|| EngineError::Mux("décodeur absent".into()))?;
-    let mut context = AVCodecContext::new(&codec);
-    context.apply_codecpar(parameters).map_err(ffmpeg_error)?;
-    context.set_pkt_timebase(time_base);
-    context.open(None).map_err(ffmpeg_error)?;
-    Ok(context)
-}
-
-pub(crate) fn frames(
-    context: &mut AVCodecContext,
-    packet: Option<&AVPacket>,
-) -> Result<Vec<AVFrame>> {
-    context.send_packet(packet).map_err(ffmpeg_error)?;
-    let mut decoded = Vec::new();
-    loop {
-        match context.receive_frame() {
-            Ok(frame) => decoded.push(frame),
-            Err(RsmpegError::DecoderDrainError | RsmpegError::DecoderFlushedError) => {
-                return Ok(decoded);
-            }
-            Err(error) => return Err(ffmpeg_error(error)),
         }
     }
 }
@@ -491,39 +449,6 @@ fn to_encoder_format(frame: &AVFrame, video: &mut PreciseVideo) -> Result<AVFram
     Ok(converted)
 }
 
-pub(crate) fn interleaved(frame: &AVFrame, resampler: &mut Option<SwrContext>) -> Result<Vec<f32>> {
-    let stereo = AVChannelLayout::from_nb_channels(MIX_CHANNELS as i32);
-    if resampler.is_none() {
-        let mut context = SwrContext::new(
-            &stereo,
-            ffi::AV_SAMPLE_FMT_FLT,
-            MIX_RATE as i32,
-            &frame.ch_layout,
-            frame.format,
-            frame.sample_rate,
-        )
-        .map_err(ffmpeg_error)?;
-        context.init().map_err(ffmpeg_error)?;
-        *resampler = Some(context);
-    }
-    let resampler = resampler
-        .as_mut()
-        .ok_or_else(|| EngineError::Mux("rééchantillonnage impossible".into()))?;
-    let mut output = AVFrame::new();
-    output.set_ch_layout(stereo.into_inner());
-    output.set_format(ffi::AV_SAMPLE_FMT_FLT);
-    output.set_sample_rate(MIX_RATE as i32);
-    resampler
-        .convert_frame(Some(frame), &mut output)
-        .map_err(ffmpeg_error)?;
-    let count = output.nb_samples.max(0) as usize * MIX_CHANNELS;
-    if count == 0 {
-        return Ok(Vec::new());
-    }
-    // SAFETY: swr_convert_frame filled `nb_samples` interleaved stereo f32 samples in data[0].
-    Ok(unsafe { std::slice::from_raw_parts(output.data[0].cast::<f32>(), count) }.to_vec())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -553,6 +478,7 @@ mod tests {
 pub(crate) mod file_tests {
     use super::*;
     use crate::library::probe_clip;
+    use rsmpeg::avcodec::AVCodec;
 
     const FPS: i32 = 30;
 

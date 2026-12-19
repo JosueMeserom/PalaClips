@@ -111,13 +111,13 @@ mod file_tests {
 
     use super::AudioSelection;
     use crate::config::VideoCodec;
+    use crate::decode::{decoder, ffmpeg_error, frames, interleaved, open_input};
     use crate::encode::EncoderInfo;
     use crate::error::Result;
     use crate::library::compress::{
         CompressCodec, CompressRequest, SourceInfo, compress, plan, probe_source,
     };
-    use crate::library::export::{decoder, file_tests::write_source, frames, interleaved};
-    use crate::library::media::open_input;
+    use crate::library::export::file_tests::write_source;
 
     fn svt() -> [EncoderInfo; 1] {
         [EncoderInfo {
@@ -184,10 +184,7 @@ mod file_tests {
         let mut context = decoder(&parameters, base)?;
         let mut resampler = None;
         let mut samples = Vec::new();
-        while let Some(packet) = input
-            .read_packet()
-            .map_err(super::super::export::ffmpeg_error)?
-        {
+        while let Some(packet) = input.read_packet().map_err(ffmpeg_error)? {
             if packet.stream_index as usize != index {
                 continue;
             }

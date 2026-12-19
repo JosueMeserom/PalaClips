@@ -8,6 +8,8 @@ pub mod chime;
 pub mod clock;
 pub mod config;
 #[cfg(windows)]
+mod decode;
+#[cfg(windows)]
 pub mod diagnostic;
 #[cfg(windows)]
 pub mod encode;

@@ -12,12 +12,10 @@ use rsmpeg::swresample::SwrContext;
 use serde::{Deserialize, Serialize};
 
 use super::compress_audio::{AudioSelection, audio_layout};
-use super::export::{
-    MIX_CHANNELS, MIX_RATE, Mixer, decoder, ffmpeg_error, frames, interleaved, seconds, timestamp,
-};
-use super::media::open_input;
+use super::export::{MIX_CHANNELS, MIX_RATE, Mixer};
 use super::stream_title;
 use crate::config::{EncoderChoice, VideoCodec};
+use crate::decode::{decoder, ffmpeg_error, frames, interleaved, open_input, seconds, timestamp};
 use crate::encode::{AacEncoder, EncoderInfo, Size, SystemFrameEncoder, pick_encoder};
 use crate::error::{EngineError, Result};
 use crate::mux::{Mp4Writer, MuxStream};
@@ -771,7 +769,7 @@ impl Encode {
                 inputs.push(AudioIn {
                     stream,
                     time_base: *base,
-                    decoder: super::export::decoder(parameters, *base)?,
+                    decoder: crate::decode::decoder(parameters, *base)?,
                     resampler: None,
                     output,
                     slot,

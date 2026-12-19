@@ -7,9 +7,9 @@ use windows::Win32::Graphics::Direct3D11::ID3D11Device;
 
 use super::images::AHEAD;
 use super::reader::VideoStream;
+use crate::decode::{frames, seconds};
 use crate::encode::hw_device_context;
 use crate::error::{EngineError, Result};
-use crate::library::{frames, seconds};
 
 const SOFTWARE_THREADS: usize = 8;
 const KEPT_IMAGES: c_int = AHEAD as c_int + 4;

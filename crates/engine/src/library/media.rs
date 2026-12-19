@@ -1,4 +1,3 @@
-use std::ffi::CString;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
@@ -6,19 +5,13 @@ use rsmpeg::avformat::AVFormatContextInput;
 use rsmpeg::ffi;
 use serde::Serialize;
 
-use crate::encode::{route_ffmpeg_logs, write_thumbnail};
+use crate::decode::open_input;
+use crate::encode::write_thumbnail;
 use crate::error::{EngineError, Result};
 use crate::mux::{Mp4Writer, MuxStream};
 
 const TRACK_EXTENSION: &str = "m4a";
 const PARTIAL_SUFFIX: &str = ".part";
-
-pub(crate) fn open_input(path: &Path) -> Result<AVFormatContextInput> {
-    route_ffmpeg_logs();
-    let url = CString::new(path.to_string_lossy().as_bytes())
-        .map_err(|_| EngineError::Mux("chemin de fichier invalide".into()))?;
-    AVFormatContextInput::open(&url).map_err(|error| EngineError::Mux(error.to_string()))
-}
 
 pub fn thumbnail_from_file(clip: &Path, thumbnail: &Path) -> Result<()> {
     let mut input = open_input(clip)?;
