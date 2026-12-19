@@ -220,6 +220,25 @@ mod tests {
     }
 
     #[test]
+    fn cancelling_an_export_leaves_the_others_running() {
+        let app = TestApp::new("export-cancel");
+        let flags = [1, 2].map(|id| {
+            let flag = Arc::new(AtomicBool::new(false));
+            app.core
+                .exports
+                .lock()
+                .expect("exports")
+                .insert(id, flag.clone());
+            flag
+        });
+        app.core.cancel_export(2);
+        assert_eq!(
+            flags.map(|flag| flag.load(Ordering::Relaxed)),
+            [false, true]
+        );
+    }
+
+    #[test]
     fn an_export_never_takes_the_name_of_an_existing_file() {
         let dir = Scratch::new("export-name");
         let wanted = dir.join("a.mp4");

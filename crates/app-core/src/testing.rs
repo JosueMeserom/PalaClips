@@ -77,6 +77,7 @@ struct Seen {
     toasts: Vec<(String, String)>,
     sounds: Vec<Sound>,
     trays: Vec<TrayState>,
+    tray_language: Option<Language>,
     taken: Vec<String>,
     registered: Vec<String>,
     autostart_disabled: bool,
@@ -108,6 +109,10 @@ impl FakeShell {
 
     pub fn last_tray(&self) -> Option<TrayState> {
         self.with(|seen| seen.trays.last().copied())
+    }
+
+    pub fn tray_language(&self) -> Option<Language> {
+        self.with(|seen| seen.tray_language)
     }
 
     pub fn registered(&self) -> Vec<String> {
@@ -155,8 +160,11 @@ impl Shell for FakeShell {
         self.with(|seen| seen.sounds.push(sound));
     }
 
-    fn refresh_tray_menu(&self, _language: Language, state: TrayState) {
-        self.with(|seen| seen.trays.push(state));
+    fn refresh_tray_menu(&self, language: Language, state: TrayState) {
+        self.with(|seen| {
+            seen.trays.push(state);
+            seen.tray_language = Some(language);
+        });
     }
 
     fn refresh_tray_icon(&self, _recording: bool) {}

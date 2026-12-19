@@ -588,6 +588,18 @@ mod tests {
     }
 
     #[test]
+    fn trying_again_starts_the_worker() {
+        let app = TestApp::new("compress-retry-worker");
+        *app.core.encoders_cache() = Some(Vec::new());
+        fill(&app, vec![JobState::Cancelled]);
+        app.core.compress.lock().expect("queue").worker = false;
+        app.core.compress_retry(1).expect("retry");
+        app.shell.wait_for(|event| {
+            matches!(event, AppEvent::CompressChanged(job) if matches!(job.state, JobState::Failed { .. }))
+        });
+    }
+
+    #[test]
     fn a_file_that_cannot_be_read_ends_as_failed_and_frees_the_worker() {
         let app = TestApp::new("compress-missing");
         *app.core.encoders_cache() = Some(Vec::new());

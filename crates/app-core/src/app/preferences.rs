@@ -200,6 +200,24 @@ mod tests {
     }
 
     #[test]
+    fn a_video_setting_no_encoder_can_hold_is_refused() {
+        let app = TestApp::new("impossible-video");
+        *app.core.encoders_cache() = Some(Vec::new());
+        let before = app.core.config();
+        let video = serde_json::to_value(&before.video).expect("video");
+        let mut recording = video.clone();
+        recording["fps"] = 30.into();
+        for patch in [
+            serde_json::json!({ "video": { "fps": 30 } }),
+            serde_json::json!({ "record": { "video": recording } }),
+        ] {
+            let refused = app.core.set_config(patch).expect_err("refused");
+            assert_ne!(refused.code, "engine_stopped");
+            assert_eq!(app.core.config(), before);
+        }
+    }
+
+    #[test]
     fn settings_of_a_newer_version_are_never_written_over() {
         let dir = Scratch::new("newer-settings");
         let path = dir.join("settings.json");
@@ -251,8 +269,29 @@ mod tests {
     }
 
     #[test]
+    fn a_new_language_reaches_the_track_names_and_the_tray_menu() {
+        let app = with_engine("language");
+        let resolved = app
+            .core
+            .set_language(LanguageSetting::En)
+            .expect("language");
+        assert_eq!(resolved, Language::En);
+        assert_eq!(
+            app.core.config().audio.default_names,
+            settings::default_names(Language::En)
+        );
+        assert_eq!(app.shell.tray_language(), Some(Language::En));
+    }
+
+    #[test]
     fn a_reset_restores_the_defaults_but_not_the_first_launch() {
         let app = with_engine("reset");
+        let hotkeys = Hotkeys {
+            save_replay: Some("Ctrl+Shift+S".to_owned()),
+            toggle_replay: None,
+            toggle_recording: None,
+        };
+        app.core.set_hotkeys(&hotkeys).expect("hotkeys");
         app.core
             .update(|settings| {
                 settings.onboarded = true;
@@ -263,6 +302,11 @@ mod tests {
         app.shell.clear();
         app.core.reset().expect("reset");
         app.shell.wait_for(library_event);
+        assert_eq!(app.core.hotkeys(), Hotkeys::default());
+        assert_eq!(
+            app.shell.registered(),
+            ["Alt+F10", "Ctrl+Alt+F10", "Ctrl+Alt+F9"]
+        );
         assert!(!app.core.onboarding_needed());
         let (theme, language) = app
             .core
