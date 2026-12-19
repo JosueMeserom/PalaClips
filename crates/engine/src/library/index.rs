@@ -28,6 +28,11 @@ CREATE TABLE IF NOT EXISTS clips (
     mix TEXT
 );
 CREATE INDEX IF NOT EXISTS clips_by_date ON clips(modified_ms);
+CREATE TABLE IF NOT EXISTS missing_clips (
+    path TEXT PRIMARY KEY,
+    favorite INTEGER NOT NULL,
+    mix TEXT
+);
 ";
 
 const CLIP_COLUMNS: &str = "path, name, game, kind, modified_ms, size_bytes, duration_secs, tracks, thumbnail, favorite, fps";
@@ -179,7 +184,6 @@ struct Scan {
 
 impl Scan {
     fn of(root: &Path) -> std::io::Result<Self> {
-        std::fs::create_dir_all(root)?;
         let mut scan = Self::default();
         for dir in scan.read(root)? {
             if let Err(error) = scan.read(&dir)
@@ -331,7 +335,9 @@ impl Library {
 
     pub fn sync(&mut self) -> Result<SyncReport> {
         let mut known = self.known()?;
-        if !known.is_empty() {
+        if known.is_empty() {
+            std::fs::create_dir_all(&self.root)?;
+        } else {
             self.check_root()?;
         }
         let in_progress = self.in_progress();
@@ -371,7 +377,7 @@ impl Library {
         self.check_root()?;
         let mut removed = 0;
         for path in missing.filter(|path| scan.proves_gone(path)) {
-            self.forget(path)?;
+            self.set_aside(path)?;
             removed += 1;
         }
         Ok(removed)
@@ -402,7 +408,7 @@ impl Library {
                     tracing::warn!(%error, path = %path.display(), "clip injoignable, gardé dans l'index");
                 }
                 _ => {
-                    if self.forget(path)? {
+                    if self.set_aside(path)? {
                         report.removed += 1;
                     }
                 }
@@ -460,7 +466,41 @@ impl Library {
                 ],
             )
             .map_err(db_error)?;
+        self.restore(&file.path)?;
         Ok(true)
+    }
+
+    fn restore(&self, path: &Path) -> Result<()> {
+        self.conn
+            .execute(
+                "UPDATE clips SET favorite = missing_clips.favorite, mix = missing_clips.mix
+                 FROM missing_clips WHERE clips.path = ?1 AND missing_clips.path = ?1",
+                params![key(path)],
+            )
+            .map_err(db_error)?;
+        self.drop_set_aside(path)
+    }
+
+    fn set_aside(&self, path: &Path) -> Result<bool> {
+        self.conn
+            .execute(
+                "INSERT OR REPLACE INTO missing_clips (path, favorite, mix)
+                 SELECT path, favorite, mix FROM clips
+                 WHERE path = ?1 AND (favorite OR mix IS NOT NULL)",
+                params![key(path)],
+            )
+            .map_err(db_error)?;
+        self.forget(path)
+    }
+
+    fn drop_set_aside(&self, path: &Path) -> Result<()> {
+        self.conn
+            .execute(
+                "DELETE FROM missing_clips WHERE path = ?1",
+                params![key(path)],
+            )
+            .map_err(db_error)?;
+        Ok(())
     }
 
     fn forget(&self, path: &Path) -> Result<bool> {
@@ -603,11 +643,13 @@ impl Library {
                 ],
             )
             .map_err(db_error)?;
+        self.drop_set_aside(&renamed)?;
         Ok(renamed)
     }
 
     pub fn forget_deleted(&self, path: &Path) -> Result<()> {
         std::fs::remove_file(paths::thumbnail_in(&self.thumbnails, path)).ok();
+        self.drop_set_aside(path)?;
         self.forget(path).map(|_| ())
     }
 
@@ -889,6 +931,68 @@ mod tests {
         std::fs::rename(&away, &clips).expect("move back");
         library.sync().expect("sync again");
         assert!(library.favorite(&clip).expect("favorite"));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_clips_folder_recreated_while_away_gives_its_favorites_back() {
+        let dir = scratch("recreated");
+        let clips = dir.join("clips");
+        let clip = clips.join("Jeu").join("Jeu_a.mp4");
+        write_clip(&clip, 1, 1);
+        let mut library = library(&dir);
+        library.sync().expect("sync");
+        library.set_favorite(&clip, true).expect("favorite");
+        library.set_mix(&clip, "{}").expect("mix");
+
+        let away = dir.join("away");
+        std::fs::rename(&clips, &away).expect("move away");
+        write_clip(&clips.join("Jeu").join("Jeu_b.mp4"), 1, 0);
+        library.sync().expect("sync without the old clips");
+        let all = library.query(&ClipQuery::default()).expect("query");
+        assert_eq!(names(&all), ["Jeu_b"]);
+
+        std::fs::remove_dir_all(&clips).expect("remove");
+        std::fs::rename(&away, &clips).expect("move back");
+        library.sync().expect("sync again");
+        assert!(library.favorite(&clip).expect("favorite"));
+        assert_eq!(library.mix(&clip).expect("mix").as_deref(), Some("{}"));
+
+        library.set_favorite(&clip, false).expect("unfavorite");
+        write_clip(&clip, 2, 1);
+        library.sync().expect("sync a changed clip");
+        assert!(!library.favorite(&clip).expect("favorite"));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_clip_deleted_on_purpose_leaves_no_favorite_to_a_new_one() {
+        let dir = scratch("deleted-favorite");
+        let clips = dir.join("clips").join("Jeu");
+        let (deleted, renamed) = (clips.join("Jeu_a.mp4"), clips.join("Jeu_b.mp4"));
+        write_clip(&deleted, 1, 1);
+        write_clip(&renamed, 1, 1);
+        let mut library = library(&dir);
+        library.sync().expect("sync");
+        for clip in [&deleted, &renamed] {
+            library.set_favorite(clip, true).expect("favorite");
+        }
+        std::fs::remove_file(&deleted).expect("remove");
+        library.forget_deleted(&deleted).expect("forget");
+        std::fs::remove_file(&renamed).expect("remove");
+        write_clip(&clips.join("Jeu_c.mp4"), 1, 1);
+        library.sync().expect("sync");
+        library
+            .rename(&clips.join("Jeu_c.mp4"), "Jeu_b")
+            .expect("rename");
+
+        write_clip(&deleted, 2, 0);
+        write_clip(&renamed, 2, 0);
+        library.sync().expect("sync the new clips");
+        for clip in [&deleted, &renamed] {
+            assert!(library.contains(clip).expect("contains"));
+            assert!(!library.favorite(clip).expect("favorite"));
+        }
         std::fs::remove_dir_all(&dir).ok();
     }
 

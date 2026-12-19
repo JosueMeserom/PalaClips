@@ -10,6 +10,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   ceux placés avant lui y restaient sans démarrer, et un nouvel essai les ajoutait une deuxième fois.
 - Dossier des clips inaccessible (disque débranché, dossier déplacé) : la galerie garde ses clips,
   leurs favoris et leurs mixages, et un message dit quoi faire. Avant, la bibliothèque se vidait.
+- Clip introuvable puis revenu à la même place : il retrouve son favori et son mixage.
 - Bibliothèque des clips qui ne se charge pas : une alerte donne la cause. Avant, rien ne
   s'affichait.
 - Réglages illisibles au lancement parce qu'un autre programme tient le fichier : PalaClips n'écrit
