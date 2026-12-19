@@ -78,6 +78,12 @@ fn recording_icon(base: &tauri::image::Image<'_>) -> tauri::image::Image<'static
     tauri::image::Image::new_owned(rgba, width, height)
 }
 
+fn show_window(app: &tauri::AppHandle) {
+    if let Err(error) = open_main_window(app) {
+        tracing::warn!(%error, "ouverture de la fenêtre impossible");
+    }
+}
+
 pub fn build(app: &tauri::AppHandle, language: Language) -> tauri::Result<()> {
     let menu = menu(app, language, TrayState::default())?;
     let mut tray = TrayIconBuilder::with_id(TRAY)
@@ -86,7 +92,7 @@ pub fn build(app: &tauri::AppHandle, language: Language) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open" => {
-                open_main_window(app).ok();
+                show_window(app);
             }
             "save" | "finish" | "record" | "arm" | "disarm" => {
                 if let Some(core) = app.try_state::<Arc<AppCore>>()
@@ -105,7 +111,7 @@ pub fn build(app: &tauri::AppHandle, language: Language) -> tauri::Result<()> {
                 ..
             } = event
             {
-                open_main_window(tray.app_handle()).ok();
+                show_window(tray.app_handle());
             }
         });
     if let Some(icon) = app.default_window_icon() {

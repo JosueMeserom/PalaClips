@@ -43,8 +43,12 @@ fn media_response(
     if !core.may_serve(&path) {
         return status(StatusCode::FORBIDDEN);
     }
-    let Ok(mut file) = std::fs::File::open(&path) else {
-        return status(StatusCode::NOT_FOUND);
+    let mut file = match std::fs::File::open(&path) {
+        Ok(file) => file,
+        Err(error) => {
+            tracing::warn!(%error, file = %path.display(), "fichier illisible");
+            return status(StatusCode::NOT_FOUND);
+        }
     };
     let length = file.metadata().map(|meta| meta.len()).unwrap_or(0);
     let range = request
