@@ -13,10 +13,9 @@ use crate::status::alert;
 use crate::{AppCore, explorer, internal_error};
 
 const TRACK_CACHE_BYTES: u64 = 2_000_000_000;
-const FOLDER_UNREACHABLE: &str = "clips_folder_unreachable";
 
 fn folder_unreachable(root: &Path) -> Localized {
-    Localized::new(FOLDER_UNREACHABLE).with("dir", root.display().to_string())
+    Localized::new("clips_folder_unreachable").with("dir", root.display().to_string())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -88,8 +87,15 @@ impl AppCore {
     }
 
     fn reload_library(self: &Arc<Self>) {
+        let root = self.clips_root().ok();
         if let Err(error) = self.open_library() {
             tracing::warn!(%error, "bibliothèque des clips indisponible");
+            self.library_unavailable(root.as_deref(), error);
+        }
+    }
+
+    fn library_unavailable(&self, root: Option<&Path>, error: Localized) {
+        if self.clips_root().ok().as_deref() == root {
             self.publish(alert(Severity::Warning, error));
             self.emit_library(&[]);
         }
@@ -130,7 +136,7 @@ impl AppCore {
         if let Ok(mut current) = self.library_watch.lock() {
             *current = Some(watching);
         }
-        for code in ["library_failed", FOLDER_UNREACHABLE] {
+        for code in ["library_failed", "clips_folder_unreachable"] {
             self.clear_alert(code);
         }
         Ok(())
@@ -189,13 +195,17 @@ impl AppCore {
         }
         if !path.is_file() {
             self.library_changed(std::slice::from_ref(&path));
-            return Err(if self.with_library(|library| library.contains(&path))? {
-                folder_unreachable(&self.clips_root()?)
-            } else {
-                Localized::new("file_missing")
-            });
+            return Err(self.missing(&path));
         }
         Ok(path)
+    }
+
+    pub(crate) fn missing(&self, path: &Path) -> Localized {
+        let kept = self.with_library(|library| library.contains(path));
+        match self.clips_root() {
+            Ok(root) if kept.unwrap_or(false) && !root.is_dir() => folder_unreachable(&root),
+            _ => Localized::new("file_missing"),
+        }
     }
 
     pub fn list_clips(&self, query: &ClipQuery) -> Result<Vec<Clip>, Localized> {
@@ -431,14 +441,21 @@ mod tests {
         let events = app.shell.events();
         assert!(events.iter().any(|event| matches!(
             event,
-            AppEvent::Engine(EngineEvent::Alert { text, .. }) if text.code == FOLDER_UNREACHABLE
+            AppEvent::Engine(EngineEvent::Alert { text, .. }) if text.code == "clips_folder_unreachable"
         )));
         assert!(
             events
                 .iter()
                 .any(|event| matches!(event, AppEvent::LibraryChanged(_)))
         );
-        assert_eq!(code(app.core.get_clip(&text(&clip))), FOLDER_UNREACHABLE);
+        assert_eq!(
+            code(app.core.get_clip(&text(&clip))),
+            "clips_folder_unreachable"
+        );
+        assert_eq!(
+            code(app.core.compress_probe(&text(&clip))),
+            "clips_folder_unreachable"
+        );
         assert!(app.shell.removed_clips().is_empty());
 
         std::fs::remove_file(&root).expect("unblock");
@@ -446,6 +463,18 @@ mod tests {
         app.core.reload_library();
         assert!(app.core.status().expect("status").alerts.is_empty());
         app.core.get_clip(&text(&clip)).expect("clip");
+    }
+
+    #[test]
+    fn a_folder_left_for_another_one_raises_no_alert() {
+        let app = TestApp::new("folder-left");
+        let error = || folder_unreachable(Path::new("old"));
+        app.core
+            .library_unavailable(Some(Path::new("old")), error());
+        assert!(app.shell.events().is_empty());
+        app.core
+            .library_unavailable(Some(&app.clips_dir()), error());
+        assert_eq!(app.core.status().expect("status").alerts.len(), 1);
     }
 
     #[test]

@@ -7,8 +7,9 @@ use palaclips_engine::EngineError;
 use palaclips_engine::events::Localized;
 use palaclips_engine::library::{
     AudioSelection, CompressCodec, CompressPlan, CompressRequest, Quality, SourceInfo, compress,
-    compressed_name, copy_file_to_clipboard, plan_compression, probe_source,
+    compressed_name, copy_file_to_clipboard, plan_compression, probe_source, thumbnail_from_file,
 };
+use palaclips_engine::paths::thumbnail_in;
 use serde::{Deserialize, Serialize};
 
 use crate::shell::AppEvent;
@@ -101,33 +102,6 @@ fn duration_of(source: &SourceInfo, input: &PlanInput) -> f64 {
     (end - input.start_secs.max(0.0)).max(0.0)
 }
 
-pub fn probe(path: &str) -> Result<ProbeView, Localized> {
-    let path = PathBuf::from(path);
-    let source = probe_source(&path)?;
-    let thumbnail = palaclips_engine::paths::thumbnail_path(&path)
-        .ok()
-        .filter(|thumbnail| {
-            thumbnail.exists()
-                || palaclips_engine::library::thumbnail_from_file(&path, thumbnail).is_ok()
-        })
-        .map(|thumbnail| thumbnail.to_string_lossy().into_owned());
-    Ok(ProbeView { source, thumbnail })
-}
-
-pub fn plan(input: &PlanInput) -> Result<PlanView, Localized> {
-    let source = probe_source(&PathBuf::from(&input.path))?;
-    let duration_secs = duration_of(&source, input);
-    let plan = plan_compression(
-        &source,
-        input.target_bytes,
-        input.codec,
-        input.all_tracks,
-        input.audio.as_ref(),
-        duration_secs,
-    )?;
-    Ok(preview(plan, input.codec, duration_secs))
-}
-
 pub fn preview(plan: CompressPlan, codec: CompressCodec, duration_secs: f64) -> PlanView {
     PlanView {
         quality: plan.quality(codec),
@@ -138,6 +112,40 @@ pub fn preview(plan: CompressPlan, codec: CompressCodec, duration_secs: f64) -> 
 }
 
 impl AppCore {
+    fn source_info(&self, path: &Path) -> Result<SourceInfo, Localized> {
+        probe_source(path).map_err(|error| match error {
+            EngineError::FileMissing => self.missing(path),
+            error => error.localized(),
+        })
+    }
+
+    pub fn compress_probe(&self, path: &str) -> Result<ProbeView, Localized> {
+        let path = PathBuf::from(path);
+        let source = self.source_info(&path)?;
+        let thumbnail = self
+            .paths
+            .thumbnails()
+            .ok()
+            .map(|dir| thumbnail_in(&dir, &path))
+            .filter(|thumbnail| thumbnail.exists() || thumbnail_from_file(&path, thumbnail).is_ok())
+            .map(|thumbnail| thumbnail.to_string_lossy().into_owned());
+        Ok(ProbeView { source, thumbnail })
+    }
+
+    pub fn compress_plan(&self, input: &PlanInput) -> Result<PlanView, Localized> {
+        let source = self.source_info(Path::new(&input.path))?;
+        let duration_secs = duration_of(&source, input);
+        let plan = plan_compression(
+            &source,
+            input.target_bytes,
+            input.codec,
+            input.all_tracks,
+            input.audio.as_ref(),
+            duration_secs,
+        )?;
+        Ok(preview(plan, input.codec, duration_secs))
+    }
+
     pub fn compress_jobs(&self) -> Vec<CompressJob> {
         self.compress
             .lock()
@@ -150,7 +158,7 @@ impl AppCore {
         inputs: Vec<CompressInput>,
     ) -> Result<Vec<CompressJob>, Localized> {
         for input in &inputs {
-            probe_source(Path::new(&input.source.path))?;
+            self.source_info(Path::new(&input.source.path))?;
         }
         let mut queue = self.compress.lock().map_err(|_| internal_error())?;
         if !inputs.is_empty() {
@@ -585,6 +593,35 @@ mod tests {
             app.core.compress_retry(id).expect("retry");
         }
         assert_eq!(states(&app), [(1, "queued"), (2, "queued"), (3, "done")]);
+    }
+
+    #[test]
+    fn a_source_is_read_with_its_thumbnail_and_only_the_chosen_length_is_planned() {
+        let app = TestApp::new("compress-probe");
+        let clip = app.video_clip("source");
+        let view = app
+            .core
+            .compress_probe(&clip.to_string_lossy())
+            .expect("probe");
+        let thumbnail = PathBuf::from(view.thumbnail.expect("thumbnail"));
+        assert!(thumbnail.starts_with(&*app.dir) && thumbnail.exists());
+
+        let source = SourceInfo {
+            duration_secs: 10.0,
+            ..view.source
+        };
+        let mut wanted = input(&clip).source;
+        for (start_secs, end_secs, expected) in [
+            (0.0, None, 10.0),
+            (2.0, Some(5.0), 3.0),
+            (2.0, Some(99.0), 8.0),
+            (-4.0, Some(5.0), 5.0),
+            (6.0, Some(5.0), 0.0),
+        ] {
+            wanted.start_secs = start_secs;
+            wanted.end_secs = end_secs;
+            assert_eq!(duration_of(&source, &wanted), expected);
+        }
     }
 
     #[test]

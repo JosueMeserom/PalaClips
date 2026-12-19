@@ -175,8 +175,11 @@ pub fn replay_finish_clip(core: Core<'_>) -> Result<(), Localized> {
 }
 
 #[tauri::command]
-pub async fn compress_probe(path: String) -> Result<compress::ProbeView, Localized> {
-    compress::probe(&path)
+pub async fn compress_probe(
+    core: Core<'_>,
+    path: String,
+) -> Result<compress::ProbeView, Localized> {
+    core.compress_probe(&path)
 }
 
 #[tauri::command]
@@ -208,8 +211,11 @@ pub async fn compress_pick_files(
 }
 
 #[tauri::command]
-pub async fn compress_plan(input: compress::PlanInput) -> Result<compress::PlanView, Localized> {
-    compress::plan(&input)
+pub async fn compress_plan(
+    core: Core<'_>,
+    input: compress::PlanInput,
+) -> Result<compress::PlanView, Localized> {
+    core.compress_plan(&input)
 }
 
 #[tauri::command]
