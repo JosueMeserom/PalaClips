@@ -1,6 +1,8 @@
 #[cfg(windows)]
 mod compress;
 #[cfg(windows)]
+mod play;
+#[cfg(windows)]
 mod probe;
 #[cfg(windows)]
 mod probe_audio;
@@ -422,6 +424,11 @@ enum Command {
         device: Option<String>,
     },
     #[cfg(windows)]
+    #[command(
+        about = "Lit une vidéo avec le lecteur natif et mesure ouverture, déplacements et mémoire (JSON)"
+    )]
+    Play(play::PlayArgs),
+    #[cfg(windows)]
     #[command(about = "Montre ce qu'une cible désigne (écran ou fenêtre retrouvée par nom d'exe)")]
     ResolveTarget {
         #[arg(long, value_parser = parse_target)]
@@ -709,6 +716,8 @@ fn main() -> Result<()> {
             seconds,
             device,
         } => probe_av::play_tone(hz, amplitude, seconds, device.as_deref(), window)?,
+        #[cfg(windows)]
+        Command::Play(args) => play::play(&args)?,
     }
     Ok(())
 }

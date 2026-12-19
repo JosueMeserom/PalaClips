@@ -43,7 +43,7 @@ pub struct ProbeMfArgs {
     out: Option<std::path::PathBuf>,
 }
 
-fn private_mb() -> f64 {
+pub(crate) fn private_mb() -> f64 {
     let mut counters = PROCESS_MEMORY_COUNTERS_EX {
         cb: size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32,
         ..Default::default()
