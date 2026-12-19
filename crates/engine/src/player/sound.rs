@@ -8,7 +8,7 @@ use crate::error::{EngineError, Result};
 
 const START_FRAMES: usize = RATE as usize / 10;
 const END_TOLERANCE_SECS: f64 = 0.005;
-const REOPEN_PAUSE: Duration = Duration::from_secs(1);
+const REOPEN_PAUSE: Duration = Duration::from_secs(5);
 const RETRY_PERIOD: Duration = Duration::from_secs(3);
 const STALLED: Duration = Duration::from_secs(1);
 
@@ -73,7 +73,7 @@ impl Deck {
         let heard = self.output.heard()?;
         let clock = self.clock(heard);
         shared.update(|state| {
-            if state.generation == self.generation {
+            if state.concerns(self.generation) {
                 state.clock = clock;
             }
         });
@@ -89,7 +89,7 @@ impl Deck {
         }
         self.samples.resize(space * CHANNELS, 0.0);
         let read = shared.update(|state| {
-            (state.generation == self.generation).then(|| {
+            state.concerns(self.generation).then(|| {
                 (
                     state.voices.read(&mut self.samples),
                     state.voices.finished(),
@@ -124,7 +124,7 @@ impl Deck {
         self.running = false;
         let last = secs_at(self.origin + self.written);
         let ended = shared.update(|state| {
-            let current = state.generation == self.generation;
+            let current = state.concerns(self.generation);
             if current {
                 state.clock = Clock::stopped(last);
                 state.playing = false;
@@ -193,21 +193,28 @@ impl<'a> Booth<'a> {
     }
 
     fn step(&mut self) -> bool {
-        let done = match wait_for_step(self.shared, &self.deck) {
+        let step = wait_for_step(self.shared, &self.deck);
+        if matches!(step, Step::Play) && self.better_output_expected() {
+            self.change_output(true);
+            return true;
+        }
+        let done = match step {
             Step::Close => return false,
             Step::Rewind(generation, origin) => self.deck.rewind(generation, origin),
             Step::Pause => self.deck.pause(self.shared),
             Step::Play => self.deck.play(self.shared),
         };
-        let changed = self.outputs.changed();
         if let Err(error) = done {
             tracing::warn!(%error, "sortie audio perdue pendant la lecture");
+            self.outputs.changed();
             let last = self.failed_at.replace(Instant::now());
             self.change_output(last.is_none_or(|at| at.elapsed() > REOPEN_PAUSE));
-        } else if changed || self.retry_at.is_some_and(|at| at <= Instant::now()) {
-            self.change_output(true);
         }
         true
+    }
+
+    fn better_output_expected(&mut self) -> bool {
+        self.outputs.changed() || self.retry_at.is_some_and(|at| at <= Instant::now())
     }
 
     fn change_output(&mut self, look_for_one: bool) {
@@ -223,7 +230,7 @@ impl<'a> Booth<'a> {
         };
         let (audible, was_audible) = (found.is_some(), self.retry_at.is_none());
         self.retry_at = (!audible).then(|| Instant::now() + RETRY_PERIOD);
-        if audible != was_audible {
+        if audible != was_audible && !self.shared.lock().over() {
             self.shared.emit(Event::Audible(audible));
         }
         if !audible && !was_audible {
@@ -231,7 +238,7 @@ impl<'a> Booth<'a> {
         }
         let generation = self.deck.generation;
         let origin = self.shared.update(|state| {
-            if state.generation == generation {
+            if state.concerns(generation) {
                 state.clock = Clock::stopped(state.clock.position(Hns::now()));
             }
             state.voices.position()
@@ -272,6 +279,7 @@ mod tests {
         opened: usize,
         changed: bool,
         absent: bool,
+        stuck: bool,
         stop_fails: bool,
     }
 
@@ -284,7 +292,7 @@ mod tests {
         fn wait(&mut self) {}
 
         fn available(&mut self) -> Result<usize> {
-            Ok(CHUNK)
+            Ok(if self.log.borrow().stuck { 0 } else { CHUNK })
         }
 
         fn write(&mut self, samples: &[f32]) -> Result<()> {
@@ -430,10 +438,46 @@ mod tests {
         let mut booth = Booth::new(&shared, &mut outputs);
         steps(&mut booth, 1 + 3);
         log.borrow_mut().changed = true;
-        steps(&mut booth, 3);
+        steps(&mut booth, 1 + 3);
         assert_eq!(log.borrow().opened, 2);
         assert_eq!(log.borrow().heard, numbered()[..6 * CHUNK * CHANNELS]);
         assert!(events.try_recv().is_err());
+    }
+
+    #[test]
+    fn an_output_changed_during_a_pause_is_used_from_the_first_sound() {
+        let (shared, _events) = playing(&[(1.0, numbered())]);
+        let log = Rc::new(RefCell::new(Log::default()));
+        let mut outputs = Tapes(log.clone());
+        let mut booth = Booth::new(&shared, &mut outputs);
+        steps(&mut booth, 1 + 3);
+        shared.update(|state| state.playing = false);
+        steps(&mut booth, 1);
+        log.borrow_mut().changed = true;
+        shared.update(|state| state.playing = true);
+        steps(&mut booth, 1);
+        assert_eq!(log.borrow().opened, 2);
+        assert_eq!(log.borrow().heard.len(), 3 * CHUNK * CHANNELS);
+    }
+
+    #[test]
+    fn nothing_moves_once_the_player_has_failed() {
+        let (shared, events) = playing(&[(1.0, numbered())]);
+        let log = Rc::new(RefCell::new(Log::default()));
+        let mut outputs = Tapes(log.clone());
+        let mut booth = Booth::new(&shared, &mut outputs);
+        steps(&mut booth, 1 + 3);
+        shared.fail(EngineError::Encoder("écran perdu".into()));
+        let stopped = shared.lock().clock;
+        assert!(!stopped.running);
+        booth.deck.publish(&shared).expect("publish");
+        booth.deck.finish(&shared).expect("finish");
+        log.borrow_mut().absent = true;
+        booth.change_output(true);
+        assert_eq!(shared.lock().clock, stopped);
+        assert!(matches!(events.try_recv(), Ok(Event::Failed(_))));
+        assert!(events.try_recv().is_err());
+        assert!(!booth.step());
     }
 
     #[test]
@@ -452,43 +496,23 @@ mod tests {
     }
 
     #[test]
-    fn an_output_that_takes_no_more_sound_is_replaced() {
-        struct Stuck;
-        impl Output for Stuck {
-            fn wait(&mut self) {}
-            fn available(&mut self) -> Result<usize> {
-                Ok(0)
-            }
-            fn write(&mut self, _samples: &[f32]) -> Result<()> {
-                Ok(())
-            }
-            fn start(&mut self) -> Result<()> {
-                Ok(())
-            }
-            fn stop(&mut self) -> Result<()> {
-                Ok(())
-            }
-            fn reset(&mut self) -> Result<()> {
-                Ok(())
-            }
-            fn heard(&mut self) -> Result<Heard> {
-                Ok(Heard {
-                    secs: 0.0,
-                    at: Hns::now(),
-                })
-            }
-        }
-        let (shared, _events) = playing(&[(1.0, numbered())]);
+    fn outputs_that_take_no_more_sound_end_in_silence() {
+        let (shared, events) = playing(&[(1.0, numbered())]);
         let log = Rc::new(RefCell::new(Log::default()));
         let mut outputs = Tapes(log.clone());
         let mut booth = Booth::new(&shared, &mut outputs);
-        steps(&mut booth, 1);
-        booth.deck.output = Box::new(Stuck);
-        steps(&mut booth, 2);
-        assert_eq!(log.borrow().opened, 1);
-        std::thread::sleep(STALLED + Duration::from_millis(20));
-        steps(&mut booth, 1);
-        assert_eq!(log.borrow().opened, 2);
+        steps(&mut booth, 1 + 3);
+        log.borrow_mut().stuck = true;
+        for opened in [2, 2] {
+            steps(&mut booth, 1);
+            std::thread::sleep(STALLED + Duration::from_millis(20));
+            steps(&mut booth, 1);
+            assert_eq!(log.borrow().opened, opened);
+        }
+        assert!(matches!(events.try_recv(), Ok(Event::Audible(false))));
+        let before = shared.lock().clock.limit;
+        steps(&mut booth, 3);
+        assert!(shared.lock().clock.limit > before);
     }
 
     #[test]

@@ -287,7 +287,7 @@ mod tests {
             bytes.extend([blue, red].repeat(32 * 32));
             bytes
         };
-        let images = [planes([16, 128, 128]), planes(RED_BT709_LIMITED)];
+        let images = [planes([235, 128, 128]), planes(RED_BT709_LIMITED)];
         let data = images.each_ref().map(|bytes| D3D11_SUBRESOURCE_DATA {
             pSysMem: bytes.as_ptr().cast(),
             SysMemPitch: 64,
@@ -313,14 +313,23 @@ mod tests {
             .expect("texture");
         let texture = texture.expect("texture");
         let target = render_texture(&device, size, DXGI_FORMAT_B8G8R8A8_UNORM).expect("target");
-        let converter =
-            GpuConverter::to_screen(&device, size, size, RATE_HINT, false).expect("converter");
-        for (slice, red) in [(0, false), (1, true)] {
+        for (full_range, slice, expected) in [
+            (false, 0, [255, 255, 255]),
+            (true, 0, [235, 235, 235]),
+            (false, 1, [0, 0, 255]),
+        ] {
+            let converter = GpuConverter::to_screen(&device, size, size, RATE_HINT, full_range)
+                .expect("converter");
             converter
                 .convert_slice((&texture, slice), (&target, 0))
                 .expect("convert");
             let centre = pixel(&device, &target, 32, 32);
-            assert_eq!(is_red(centre), red, "{slice}: {centre:?}");
+            for (channel, wanted) in centre.into_iter().zip(expected) {
+                assert!(
+                    channel.abs_diff(wanted) < 6,
+                    "{full_range} {slice}: {centre:?}"
+                );
+            }
         }
     }
 }

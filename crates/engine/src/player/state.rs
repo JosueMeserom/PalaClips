@@ -113,6 +113,10 @@ impl State {
         }
     }
 
+    pub(super) fn concerns(&self, generation: u64) -> bool {
+        !self.over() && self.generation == generation
+    }
+
     pub(super) fn over(&self) -> bool {
         self.closing || self.failed
     }
@@ -215,12 +219,16 @@ impl Shared {
     }
 
     pub(super) fn fail(&self, error: EngineError) {
-        self.fail_if(error, |_| true);
+        self.stop_with(error, |state| !state.over());
     }
 
-    pub(super) fn fail_if(&self, error: EngineError, still: impl FnOnce(&State) -> bool) {
+    pub(super) fn fail_during(&self, generation: u64, error: EngineError) {
+        self.stop_with(error, |state| state.concerns(generation));
+    }
+
+    fn stop_with(&self, error: EngineError, concerned: impl FnOnce(&State) -> bool) {
         let position = self.update(|state| {
-            if state.over() || !still(state) {
+            if !concerned(state) {
                 return None;
             }
             let position = state.clock.position(Hns::now());
@@ -335,9 +343,7 @@ mod tests {
         let shared = Shared::new(Path::new("clip.mp4"), State::new(&[], 0.0), silent);
         let generation = shared.lock().generation;
         shared.update(|state| state.seek(1.0));
-        shared.fail_if(EngineError::Mux("ancienne".into()), |state| {
-            state.generation == generation
-        });
+        shared.fail_during(generation, EngineError::Mux("ancienne".into()));
         assert!(!shared.lock().over());
     }
 }

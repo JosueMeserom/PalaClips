@@ -156,10 +156,10 @@ impl Projector<'_> {
             }
             Err(error) => {
                 self.unreadable += 1;
-                if self.unreadable == MOST_UNREADABLE {
-                    return Err(error);
-                }
                 tracing::warn!(%error, "image illisible, passée");
+                if self.unreadable == MOST_UNREADABLE {
+                    self.shared.fail_during(self.generation, error);
+                }
                 Ok(())
             }
         }
@@ -172,13 +172,27 @@ impl Projector<'_> {
         }
         self.images.end();
         if self.images.is_empty() {
-            let generation = self.generation;
-            self.shared.fail_if(
-                EngineError::Mux("aucune image lisible dans la vidéo".into()),
-                |state| state.generation == generation,
-            );
+            self.do_without_image();
         }
         Ok(())
+    }
+
+    fn do_without_image(&self) {
+        let (never_shown, kept) = self.shared.update(|state| {
+            let kept = state.stats.shown > 0 && state.concerns(self.generation) && !state.primed;
+            state.primed |= kept;
+            (state.stats.shown == 0, kept.then_some(state.clock.secs))
+        });
+        if never_shown {
+            let error = EngineError::Mux("aucune image lisible dans la vidéo".into());
+            self.shared.fail_during(self.generation, error);
+        } else if let Some(at_secs) = kept {
+            tracing::warn!(
+                at_secs,
+                "aucune image lisible ici, la précédente reste affichée"
+            );
+            self.shared.emit(Event::Shown { at_secs });
+        }
     }
 
     fn keep(&mut self, frames: Vec<AVFrame>) -> Result<()> {
@@ -207,7 +221,7 @@ impl Projector<'_> {
         let first = self.shared.update(|state| {
             state.stats.shown += 1;
             state.stats.on_graphics_card = on_graphics_card;
-            state.generation == self.generation && !std::mem::replace(&mut state.primed, true)
+            state.concerns(self.generation) && !std::mem::replace(&mut state.primed, true)
         });
         if first {
             self.shared.emit(Event::Shown { at_secs });

@@ -4,8 +4,9 @@ use crate::decode::seconds;
 use crate::error::Result;
 
 pub(super) fn run(shared: &Shared) {
-    if let Err(error) = open(shared).and_then(|reader| feed(shared, reader)) {
-        shared.fail(error);
+    match open(shared) {
+        Ok(reader) => feed(shared, reader),
+        Err(error) => shared.fail(error),
     }
 }
 
@@ -20,7 +21,7 @@ fn open(shared: &Shared) -> Result<Reader> {
     Ok(reader)
 }
 
-fn feed(shared: &Shared, mut reader: Reader) -> Result<()> {
+fn feed(shared: &Shared, mut reader: Reader) {
     let end = frame_at(reader.duration_secs());
     let base = reader.video().time_base;
     let mut generation = 0;
@@ -30,20 +31,20 @@ fn feed(shared: &Shared, mut reader: Reader) -> Result<()> {
             shared.wait(&mut state);
         }
         if state.over() {
-            return Ok(());
+            return;
         }
         let target = (state.generation != generation).then_some(state.clock.secs);
         generation = state.generation;
         drop(state);
-        if let Some(target) = target {
-            reader.seek(target)?;
+        let sought = target.map_or(Ok(()), |target| reader.seek(target));
+        match sought.and_then(|()| reader.read()) {
+            Ok(item) => shared.update(|state| {
+                if state.concerns(generation) {
+                    store(state, item, end, |ts| frame_at(seconds(ts, base)));
+                }
+            }),
+            Err(error) => shared.fail_during(generation, error),
         }
-        let item = reader.read()?;
-        shared.update(|state| {
-            if state.generation == generation {
-                store(state, item, end, |ts| frame_at(seconds(ts, base)));
-            }
-        });
     }
 }
 

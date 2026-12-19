@@ -303,9 +303,23 @@ mod tests {
     }
 
     #[test]
-    fn a_file_without_video_is_refused() {
-        let file = clip("text", 1);
-        std::fs::write(&file, "not a video").expect("write");
+    fn a_file_without_images_is_refused() {
+        let file = clip("sound-only", 1);
+        let (rate, samples) = (8_000u32, vec![0u8; 8_000]);
+        let mut wav = Vec::new();
+        wav.extend(b"RIFF");
+        wav.extend((36 + samples.len() as u32).to_le_bytes());
+        wav.extend(b"WAVEfmt ");
+        wav.extend(16u32.to_le_bytes());
+        wav.extend([1u16, 1].map(u16::to_le_bytes).concat());
+        wav.extend([rate, rate].map(u32::to_le_bytes).concat());
+        wav.extend([1u16, 8].map(u16::to_le_bytes).concat());
+        wav.extend(b"data");
+        wav.extend((samples.len() as u32).to_le_bytes());
+        wav.extend(samples);
+        std::fs::write(&file, wav).expect("write");
+        assert!(matches!(Reader::open(&file), Err(EngineError::NotAVideo)));
+        std::fs::write(&file, "not a clip").expect("write");
         assert!(matches!(Reader::open(&file), Err(EngineError::Mux(_))));
         remove(&file);
     }

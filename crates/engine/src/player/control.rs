@@ -166,10 +166,12 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use crossbeam_channel::{Receiver, unbounded};
+    use rsmpeg::ffi;
     use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
     use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 
     use super::*;
+    use crate::decode::{open_input, seconds};
     use crate::encode::{Size, render_texture, warp_device};
     use crate::library::write_source;
     use crate::player::output::{Heard, Silence};
@@ -266,11 +268,20 @@ mod tests {
         }
 
         fn with(name: &str, start_secs: f64, unplugged: bool, images: usize) -> Self {
+            let folder = Self::folder(name);
+            write_source(&folder.join("clip.mp4"), 2);
+            Self::play_from(folder, start_secs, unplugged, images)
+        }
+
+        fn folder(name: &str) -> PathBuf {
             let folder =
                 std::env::temp_dir().join(format!("palaclips-{name}-{}", std::process::id()));
             std::fs::create_dir_all(&folder).expect("folder");
+            folder
+        }
+
+        fn play_from(folder: PathBuf, start_secs: f64, unplugged: bool, images: usize) -> Self {
             let path = folder.join("clip.mp4");
-            write_source(&path, 2);
             let (sender, events) = unbounded();
             let stage = move || {
                 let device = warp_device();
@@ -410,6 +421,55 @@ mod tests {
         bench.player().seek(50.0);
         assert!(bench.shown() > 1.9);
         assert!(bench.player().position_secs() < 2.1);
+    }
+
+    fn damage_images(path: &Path, from_secs: f64) {
+        let mut input = open_input(path).expect("input");
+        let mut damaged = Vec::new();
+        while let Some(packet) = input.read_packet().expect("packet") {
+            let stream = &input.streams()[packet.stream_index as usize];
+            let is_image = stream.codecpar().codec_type == ffi::AVMEDIA_TYPE_VIDEO;
+            if is_image && seconds(packet.pts, stream.time_base) >= from_secs {
+                damaged.push(packet.pos as usize..(packet.pos + i64::from(packet.size)) as usize);
+            }
+        }
+        drop(input);
+        let mut bytes = std::fs::read(path).expect("read");
+        assert!(!damaged.is_empty());
+        for range in damaged {
+            bytes[range].fill(0);
+        }
+        std::fs::write(path, bytes).expect("write");
+    }
+
+    #[test]
+    fn a_seek_among_unreadable_images_keeps_the_player_usable() {
+        let folder = Bench::folder("player-damaged");
+        let path = folder.join("clip.mp4");
+        write_source(&path, 2);
+        damage_images(&path, 1.0);
+        let bench = Bench::play_from(folder, 0.0, false, usize::MAX);
+        bench.opened();
+        bench.shown();
+        bench.player().seek(1.5);
+        assert_eq!(bench.shown(), 1.5);
+        assert_eq!(bench.player().stats().shown, 1);
+        bench.player().seek(0.5);
+        assert!((bench.shown() - 0.5).abs() < 0.04);
+    }
+
+    #[test]
+    fn a_clip_without_any_readable_image_is_reported() {
+        let folder = Bench::folder("player-unreadable");
+        let path = folder.join("clip.mp4");
+        write_source(&path, 2);
+        damage_images(&path, 0.0);
+        let bench = Bench::play_from(folder, 0.0, false, usize::MAX);
+        bench.opened();
+        assert!(matches!(
+            bench.event(),
+            Event::Failed(EngineError::Playback(_))
+        ));
     }
 
     #[test]
