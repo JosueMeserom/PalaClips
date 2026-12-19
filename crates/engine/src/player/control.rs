@@ -140,7 +140,9 @@ struct WindowsOutputs {
 
 impl WindowsOutputs {
     fn new() -> Self {
-        let _ = initialize_mta();
+        if let Err(error) = initialize_mta().ok() {
+            tracing::warn!(%error, "COM indisponible pour le son");
+        }
         let watch = DefaultOutputWatch::new()
             .inspect_err(|error| tracing::warn!(%error, "changements de sortie audio non suivis"))
             .ok();
@@ -456,6 +458,22 @@ mod tests {
         assert_eq!(bench.player().stats().shown, 1);
         bench.player().seek(0.5);
         assert!((bench.shown() - 0.5).abs() < 0.04);
+    }
+
+    #[test]
+    fn a_long_unreadable_part_stops_the_player() {
+        let folder = Bench::folder("player-long-damage");
+        let path = folder.join("clip.mp4");
+        write_source(&path, 6);
+        damage_images(&path, 1.0);
+        let bench = Bench::play_from(folder, 0.0, false, usize::MAX);
+        assert!(matches!(bench.event(), Event::Opened { .. }));
+        bench.shown();
+        bench.player().seek(1.5);
+        assert!(matches!(
+            bench.event(),
+            Event::Failed(EngineError::Playback(_))
+        ));
     }
 
     #[test]

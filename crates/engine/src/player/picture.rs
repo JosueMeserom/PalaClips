@@ -184,7 +184,7 @@ impl Projector<'_> {
             (state.stats.shown == 0, kept.then_some(state.clock.secs))
         });
         if never_shown {
-            let error = EngineError::Mux("aucune image lisible dans la vidéo".into());
+            let error = EngineError::Mux("aucune image lisible à cet endroit de la vidéo".into());
             self.shared.fail_during(self.generation, error);
         } else if let Some(at_secs) = kept {
             tracing::warn!(

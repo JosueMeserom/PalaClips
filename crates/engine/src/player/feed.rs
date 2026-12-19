@@ -37,14 +37,26 @@ fn feed(shared: &Shared, mut reader: Reader) {
         generation = state.generation;
         drop(state);
         let sought = target.map_or(Ok(()), |target| reader.seek(target));
-        match sought.and_then(|()| reader.read()) {
-            Ok(item) => shared.update(|state| {
-                if state.concerns(generation) {
-                    store(state, item, end, |ts| frame_at(seconds(ts, base)));
-                }
-            }),
-            Err(error) => shared.fail_during(generation, error),
-        }
+        let read = sought.and_then(|()| reader.read());
+        deliver(shared, generation, read, |state, item| {
+            store(state, item, end, |ts| frame_at(seconds(ts, base)));
+        });
+    }
+}
+
+fn deliver(
+    shared: &Shared,
+    generation: u64,
+    read: Result<Item>,
+    store: impl FnOnce(&mut State, Item),
+) {
+    match read {
+        Ok(item) => shared.update(|state| {
+            if state.concerns(generation) {
+                store(state, item);
+            }
+        }),
+        Err(error) => shared.fail_during(generation, error),
     }
 }
 
@@ -63,5 +75,33 @@ fn store(state: &mut State, item: Item, end: i64, frame: impl Fn(i64) -> i64) {
             state.voices.end(end);
             state.read_all = true;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+    use crate::error::EngineError;
+
+    #[test]
+    fn what_was_read_before_a_seek_is_dropped_even_an_error() {
+        let shared = Shared::new(
+            Path::new("clip.mp4"),
+            State::new(&[], 0.0),
+            Box::new(|_| {}),
+        );
+        let old = shared.lock().generation;
+        shared.update(|state| state.seek(1.0));
+        let unreadable = || Err(EngineError::Mux("illisible".into()));
+        let store = |state: &mut State, _| state.read_all = true;
+        deliver(&shared, old, unreadable(), store);
+        deliver(&shared, old, Ok(Item::End), store);
+        assert!(!shared.lock().over() && !shared.lock().read_all);
+        deliver(&shared, old + 1, Ok(Item::End), store);
+        assert!(shared.lock().read_all);
+        deliver(&shared, old + 1, unreadable(), store);
+        assert!(shared.lock().over());
     }
 }
