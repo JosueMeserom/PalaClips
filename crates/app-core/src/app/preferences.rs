@@ -252,6 +252,25 @@ mod tests {
     }
 
     #[test]
+    fn a_change_arriving_before_the_engine_starts_wins() {
+        let app = TestApp::new("early-change");
+        app.core
+            .update(|settings| {
+                settings.engine.replay.arm_on_startup = false;
+                settings.engine.replay.duration_secs = 120;
+                settings.engine.audio.microphone_label = Some("Voix".into());
+            })
+            .expect("settings");
+        app.core.start_engine().expect("engine");
+        assert_eq!(app.core.config().replay.duration_secs, 120);
+        let tracks = app.core.status().expect("status").tracks;
+        assert!(
+            tracks.iter().any(|track| track.title == "Voix"),
+            "{tracks:?}"
+        );
+    }
+
+    #[test]
     fn a_recording_cut_by_a_crash_is_handled_at_the_next_start() {
         const DEAD_PID: u32 = u32::MAX - 1;
         let app = TestApp::new("interrupted");
