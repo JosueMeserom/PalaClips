@@ -24,8 +24,12 @@ pub use compress::{
     SourceInfo, compress, compressed_name, plan as plan_compression, probe_source,
 };
 pub use compress_audio::AudioSelection;
+#[cfg(test)]
+pub(crate) use export::file_tests::write_source;
 pub use export::{ExportRequest, export_clip, partial_path};
+pub(crate) use export::{decoder, frames, interleaved, seconds, timestamp};
 pub use index::{Clip, ClipKind, ClipQuery, ClipSort, Library, SyncReport};
+pub(crate) use media::open_input;
 pub use media::{
     PEAK_BINS, TrackCache, TrackFile, copy_file_to_clipboard, thumbnail_from_file, track_peaks,
 };

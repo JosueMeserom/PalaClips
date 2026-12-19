@@ -67,15 +67,15 @@ pub(super) fn ffmpeg_error(error: RsmpegError) -> EngineError {
     EngineError::Mux(error.to_string())
 }
 
-pub(super) fn seconds(ts: i64, base: AVRational) -> f64 {
+pub(crate) fn seconds(ts: i64, base: AVRational) -> f64 {
     ts as f64 * f64::from(base.num) / f64::from(base.den.max(1))
 }
 
-pub(super) fn timestamp(seconds: f64, base: AVRational) -> i64 {
+pub(crate) fn timestamp(seconds: f64, base: AVRational) -> i64 {
     (seconds * f64::from(base.den) / f64::from(base.num.max(1))).round() as i64
 }
 
-pub(super) fn decoder(
+pub(crate) fn decoder(
     parameters: &AVCodecParameters,
     time_base: AVRational,
 ) -> Result<AVCodecContext> {
@@ -88,7 +88,7 @@ pub(super) fn decoder(
     Ok(context)
 }
 
-pub(super) fn frames(
+pub(crate) fn frames(
     context: &mut AVCodecContext,
     packet: Option<&AVPacket>,
 ) -> Result<Vec<AVFrame>> {
@@ -491,7 +491,7 @@ fn to_encoder_format(frame: &AVFrame, video: &mut PreciseVideo) -> Result<AVFram
     Ok(converted)
 }
 
-pub(super) fn interleaved(frame: &AVFrame, resampler: &mut Option<SwrContext>) -> Result<Vec<f32>> {
+pub(crate) fn interleaved(frame: &AVFrame, resampler: &mut Option<SwrContext>) -> Result<Vec<f32>> {
     let stereo = AVChannelLayout::from_nb_channels(MIX_CHANNELS as i32);
     if resampler.is_none() {
         let mut context = SwrContext::new(
@@ -550,7 +550,7 @@ mod tests {
 }
 
 #[cfg(test)]
-pub(super) mod file_tests {
+pub(crate) mod file_tests {
     use super::*;
     use crate::library::probe_clip;
 
@@ -609,7 +609,7 @@ pub(super) mod file_tests {
         (stream, packets)
     }
 
-    pub(in crate::library) fn write_source(path: &Path, seconds: i32) {
+    pub(crate) fn write_source(path: &Path, seconds: i32) {
         let (video, video_packets) = video_packets(seconds);
         let mut streams = vec![video];
         let mut packets: Vec<(f64, usize, AVPacket)> = video_packets
