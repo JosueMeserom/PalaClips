@@ -24,7 +24,7 @@ export class PlayerAudio {
   constructor(private video: HTMLVideoElement) {
     video.addEventListener("play", this.play);
     video.addEventListener("pause", this.pause);
-    video.addEventListener("seeking", this.align);
+    video.addEventListener("seeking", this.seek);
     video.addEventListener("ratechange", this.align);
   }
 
@@ -85,6 +85,11 @@ export class PlayerAudio {
     }
   };
 
+  private seek = () => {
+    this.align();
+    this.keepInSync();
+  };
+
   private keepInSync = () => {
     if (this.video.paused) return;
     for (const voice of this.voices) {
@@ -108,7 +113,7 @@ export class PlayerAudio {
     this.unload();
     this.video.removeEventListener("play", this.play);
     this.video.removeEventListener("pause", this.pause);
-    this.video.removeEventListener("seeking", this.align);
+    this.video.removeEventListener("seeking", this.seek);
     this.video.removeEventListener("ratechange", this.align);
     this.context.close().catch(() => undefined);
   }

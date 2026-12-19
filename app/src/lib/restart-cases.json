@@ -4,6 +4,7 @@
       "app_tracks": [],
       "auto_game_track": true,
       "bitrate_kbps": 192,
+      "codec": "aac",
       "desktop_in_full_mix": false,
       "desktop_excludes_palaclips": true,
       "full_mix_label": null,
@@ -165,6 +166,15 @@
         }
       },
       "restarts": false
+    },
+    {
+      "name": "audio_codec",
+      "after": {
+        "audio": {
+          "codec": "opus"
+        }
+      },
+      "restarts": true
     },
     {
       "name": "audio_bitrate",

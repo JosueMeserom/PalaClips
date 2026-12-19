@@ -1,5 +1,5 @@
-import { Search, Star } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ListChecks, Search, Star } from "lucide-react";
+import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DraftRequest } from "../../lib/compressDrafts.ts";
 import { type ClipRequest, type View, playerExit } from "../../lib/destination.ts";
 import { type Period, clipTitle, sinceOf } from "../../lib/gallery.ts";
@@ -19,11 +19,14 @@ import {
   setClipFavorite,
   trashClip,
 } from "../../lib/ipc.ts";
+import { type Selection, extended, oldestFirst, stillShown, toggled } from "../../lib/selection.ts";
+import { useJoin } from "../../lib/useJoin.ts";
 import { usePlayOnClick } from "../../lib/usePlayOnClick.ts";
 import { Segmented, Select } from "../settings/controls.tsx";
 import type { ClipAction } from "./ClipCard.tsx";
 import { ClipGrid } from "./ClipGrid.tsx";
 import { Player } from "./Player.tsx";
+import { SelectionBar } from "./SelectionBar.tsx";
 import { type Shortcut, Shortcuts } from "./Shortcuts.tsx";
 
 const SEARCH_DELAY_MS = 150;
@@ -45,7 +48,7 @@ interface Filters {
 }
 
 interface PendingTrash {
-  clip: Clip;
+  clips: Clip[];
   timer: number;
 }
 
@@ -58,6 +61,7 @@ function gridShortcuts(): Shortcut[] {
     { keys: ["F"], label: translate("shortcuts.favorite") },
     { keys: ["F2"], label: translate("shortcuts.rename") },
     { keys: ["Ctrl+C"], label: translate("shortcuts.copy") },
+    { keys: ["Ctrl+A"], label: translate("shortcuts.selectAll") },
     { keys: [translate("keys.delete")], label: translate("shortcuts.trash") },
     { keys: [translate("keys.menu")], label: translate("shortcuts.menu") },
   ];
@@ -92,6 +96,8 @@ export function Gallery({
   const [open, setOpen] = useState<Clip | null>(null);
   const [opening, setOpening] = useState(clipToOpen !== null);
   const [returnTo, setReturnTo] = useState<View>("gallery");
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const anchor = useRef<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const request = useRef(0);
   const trashQueue = useRef<PendingTrash | null>(null);
@@ -116,8 +122,8 @@ export function Gallery({
       (list) => {
         if (id !== request.current) return;
         setError(null);
-        const hidden = trashQueue.current?.clip.path;
-        setClips(hidden ? list.filter((clip) => clip.path !== hidden) : list);
+        const hidden = new Set(trashQueue.current?.clips.map((clip) => clip.path));
+        setClips(list.filter((clip) => !hidden.has(clip.path)));
       },
       (failure) => {
         if (id !== request.current) return;
@@ -166,7 +172,10 @@ export function Gallery({
 
   const commitTrash = useCallback((pending: PendingTrash) => {
     window.clearTimeout(pending.timer);
-    trashClip(pending.clip.path).catch((failure) => setError(errorText(failure)));
+    Promise.allSettled(pending.clips.map((clip) => trashClip(clip.path))).then((results) => {
+      const failed = results.find((result) => result.status === "rejected");
+      if (failed) setError(errorText(failed.reason));
+    });
   }, []);
 
   useEffect(() => {
@@ -183,6 +192,7 @@ export function Gallery({
 
   useEffect(() => {
     setFocused((current) => Math.min(current, Math.max(0, (clips?.length ?? 1) - 1)));
+    setSelection((current) => current && stillShown(clips?.map((clip) => clip.path) ?? [], current));
   }, [clips]);
 
   const update = (patch: Partial<Filters>) => {
@@ -191,20 +201,26 @@ export function Gallery({
     scroller.current?.scrollTo({ top: 0 });
   };
 
-  const scheduleTrash = (clip: Clip) => {
+  const scheduleTrash = (trashed: Clip[]) => {
     if (trashQueue.current) commitTrash(trashQueue.current);
     trashQueue.current = null;
     const timer = window.setTimeout(() => {
       const current = trashQueue.current;
-      if (current?.clip.path !== clip.path) return;
+      if (current?.timer !== timer) return;
       commitTrash(current);
       trashQueue.current = null;
       setPendingTrash(null);
       setNotice(null);
     }, TRASH_DELAY_MS);
-    setPendingTrash({ clip, timer });
-    setNotice(t("gallery.trashPending", { name: clipTitle(clip) }));
-    setClips((current) => current?.filter((item) => item.path !== clip.path) ?? null);
+    setPendingTrash({ clips: trashed, timer });
+    const [only] = trashed;
+    setNotice(
+      trashed.length === 1 && only
+        ? t("gallery.trashPending", { name: clipTitle(only) })
+        : t("gallery.trashPendingMany", { count: trashed.length }),
+    );
+    const paths = new Set(trashed.map((clip) => clip.path));
+    setClips((current) => current?.filter((item) => !paths.has(item.path)) ?? null);
   };
 
   const undoTrash = () => {
@@ -214,6 +230,64 @@ export function Gallery({
     setNotice(null);
     load();
     setRestoreFocus((current) => current + 1);
+  };
+
+  const { job, join, cancel: cancelJoin } = useJoin((path) => {
+    setSelection(null);
+    const name = path.split("\\").pop() ?? path;
+    setNotice(t("gallery.joined", { name: name.replace(/\.mp4$/i, "") }));
+  }, setError);
+  const chosen = selection && clips ? clips.filter((clip) => selection.has(clip.path)) : [];
+
+  const endSelection = () => {
+    setSelection(null);
+    anchor.current = null;
+    setRestoreFocus((current) => current + 1);
+  };
+
+  const select = (clip: Clip, extend: boolean) => {
+    if (job) return;
+    const before = selection ?? new Set<string>();
+    if (extend) setSelection(extended(clips?.map((item) => item.path) ?? [], before, anchor.current, clip.path));
+    else {
+      setSelection(toggled(before, clip.path));
+      anchor.current = clip.path;
+    }
+  };
+
+  const selectAll = () => setSelection(new Set(clips?.map((clip) => clip.path)));
+
+  const trashChosen = () => {
+    scheduleTrash(chosen);
+    endSelection();
+  };
+
+  const compressChosen = () => {
+    setSelection(null);
+    onCompress(chosen.map((clip) => ({ path: clip.path })));
+  };
+
+  const joinChosen = () => {
+    const ordered = oldestFirst(chosen);
+    const [first] = ordered;
+    if (!first) return;
+    setError(null);
+    setNotice(null);
+    join(
+      ordered.map((clip) => clip.path),
+      `${clipTitle(first)}_${t("gallery.joinSuffix")}`,
+    );
+  };
+
+  const selectionKeys = (event: KeyboardEvent<HTMLElement>) => {
+    if (job || (event.target as HTMLElement).closest("input, select, [role='menu'], [role='dialog']")) return;
+    if (event.ctrlKey && event.key.toLowerCase() === "a" && clips?.length) selectAll();
+    else if (selection && event.key === "Escape") endSelection();
+    else if (selection && event.key === "Delete") {
+      if (chosen.length > 0) trashChosen();
+    } else return;
+    event.preventDefault();
+    event.stopPropagation();
   };
 
   const act = (clip: Clip, action: ClipAction) => {
@@ -236,7 +310,7 @@ export function Gallery({
     else if (action === "compress") onCompress([{ path: clip.path }]);
     else if (action === "reveal") revealClip(clip.path).catch(fail);
     else if (action === "trash") {
-      scheduleTrash(clip);
+      scheduleTrash([clip]);
       setRestoreFocus((current) => current + 1);
     }
   };
@@ -269,7 +343,7 @@ export function Gallery({
         }}
         onTrash={(clip) => {
           setOpen(null);
-          scheduleTrash(clip);
+          scheduleTrash([clip]);
           setRestoreFocus((current) => current + 1);
         }}
         onChange={(changed) => setOpen(changed)}
@@ -284,7 +358,12 @@ export function Gallery({
     filters.search !== "" || filters.game !== "" || filters.kind !== "all" || filters.favorites || filters.period !== "all";
 
   return (
-    <section aria-labelledby="gallery-title" className="flex min-h-0 flex-1 flex-col">
+    <section
+      aria-labelledby="gallery-title"
+      tabIndex={-1}
+      onKeyDownCapture={selectionKeys}
+      className="flex min-h-0 flex-1 flex-col outline-none"
+    >
       <header className="flex flex-col gap-3 border-b border-line px-5 pt-5 pb-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <h1 id="gallery-title" className="text-[22px] font-semibold">
@@ -296,6 +375,19 @@ export function Gallery({
             </span>
           )}
           <span className="ml-auto flex items-center gap-2">
+            <button
+              type="button"
+              aria-pressed={selection !== null}
+              disabled={!clips?.length || job !== null}
+              title={t("gallery.selectHelp")}
+              onClick={() => (selection ? endSelection() : setSelection(new Set()))}
+              className={`pressable inline-flex h-9 items-center gap-2 rounded-md border px-3 text-[14px] font-medium disabled:text-ink-3 ${
+                selection ? "border-ink bg-surface-2 text-ink" : "border-line-strong text-ink-2 hover:bg-surface-hover hover:text-ink"
+              }`}
+            >
+              <ListChecks size={16} aria-hidden />
+              {t("gallery.select")}
+            </button>
             <Select
               label={t("gallery.sort")}
               value={filters.sort}
@@ -349,6 +441,19 @@ export function Gallery({
           />
         </div>
       </header>
+      {selection && (
+        <SelectionBar
+          clips={chosen}
+          total={clips?.length ?? 0}
+          job={job}
+          onAll={selectAll}
+          onJoin={joinChosen}
+          onCancelJoin={cancelJoin}
+          onCompress={compressChosen}
+          onTrash={trashChosen}
+          onClose={endSelection}
+        />
+      )}
       {error && (
         <p role="alert" className="border-b border-line bg-surface-2 px-5 py-3 text-[13px] text-warn">
           {error}
@@ -409,11 +514,13 @@ export function Gallery({
             focused={focused}
             restoreFocus={restoreFocus}
             playOnClick={playOnClick}
+            selection={selection}
             renaming={renaming}
             renameError={renameError}
             scroller={scroller}
             onFocus={setFocused}
             onAction={act}
+            onSelect={select}
             onRename={rename}
             onRenameCancel={() => {
               setRenaming(null);

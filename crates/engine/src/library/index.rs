@@ -638,7 +638,7 @@ mod tests {
     use rsmpeg::avcodec::AVPacket;
 
     use super::*;
-    use crate::encode::AacEncoder;
+    use crate::encode::AudioEncoder;
     use crate::mux::{Mp4Writer, MuxStream};
 
     fn scratch(name: &str) -> PathBuf {
@@ -652,7 +652,7 @@ mod tests {
 
     fn write_clip(path: &Path, seconds: usize, age_days: u64) {
         std::fs::create_dir_all(path.parent().expect("dir")).expect("dir");
-        let mut encoder = AacEncoder::open(48_000, 2).expect("aac");
+        let mut encoder = AudioEncoder::open(48_000, 2).expect("aac");
         let samples = vec![0.1f32; 48_000 * 2 * seconds];
         let mut packets: Vec<AVPacket> = Vec::new();
         for chunk in samples.chunks(960) {

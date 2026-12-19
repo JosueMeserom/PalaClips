@@ -17,7 +17,7 @@ import {
   thumbnailOf,
   useCompressDrafts,
 } from "../../lib/compressDrafts.ts";
-import { AUDIO_KBPS } from "../../lib/config.ts";
+import { AUDIO_CODECS, AUDIO_KBPS } from "../../lib/config.ts";
 import { bytes, clock } from "../../lib/format.ts";
 import { errorText, message, number, useT } from "../../lib/i18n.ts";
 import {
@@ -402,6 +402,14 @@ export function CompressPage() {
             ...AUDIO_KBPS.map((value) => ({ value, label: t("units.kbps", { value }) })),
           ]}
           onChange={(value) => setOptions({ audioKbps: value === AUTO_KBPS ? null : value })}
+        />
+      </SettingRow>
+      <SettingRow label={t("compress.audioCodec")} help={options.audioCodec === "opus" ? t("compress.opusWarning") : undefined}>
+        <Segmented
+          label={t("compress.audioCodec")}
+          value={options.audioCodec}
+          options={AUDIO_CODECS.map((value) => ({ value, label: t(`codecs.${value}`) }))}
+          onChange={(audioCodec) => setOptions({ audioCodec })}
         />
       </SettingRow>
       <SettingRow label={t("compress.allTracks")} help={t("compress.allTracksHelp")}>

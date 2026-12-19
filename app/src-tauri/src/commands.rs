@@ -414,6 +414,16 @@ pub fn start_export(
 }
 
 #[tauri::command]
+pub async fn join_clips(
+    app: tauri::AppHandle,
+    slot: State<'_, EngineSlot>,
+    paths: Vec<String>,
+    name: String,
+) -> Result<u32, Localized> {
+    slot.join_clips(&app, &paths, &name)
+}
+
+#[tauri::command]
 pub fn cancel_export(slot: State<'_, EngineSlot>, id: u32) {
     slot.cancel_export(id);
 }

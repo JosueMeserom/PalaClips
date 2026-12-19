@@ -100,12 +100,24 @@ const TAB_LABELS: Record<QualityTab, "settings.replay.replayPart" | "settings.re
   common: "settings.replay.commonPart",
 };
 
+function qualityHelp({ width, height, preset_kbps }: ReplayEstimate, fps: number): string {
+  const rate = (kbps: number) => t("units.mbps", { value: Math.round(kbps / 1000) });
+  return t("settings.replay.qualityHelp", {
+    size: `${width}×${height}`,
+    fps: t("units.fps", { value: fps }),
+    quality: rate(preset_kbps.quality),
+    balanced: rate(preset_kbps.balanced),
+    light: rate(preset_kbps.light),
+  });
+}
+
 function VideoRows({
   video,
   scope,
   codecs,
   codecHelp,
   sourceHeight,
+  estimate,
   onChange,
 }: {
   video: VideoFields;
@@ -113,6 +125,7 @@ function VideoRows({
   codecs: { value: VideoCodec; label: string; disabled?: boolean }[];
   codecHelp?: string;
   sourceHeight: number;
+  estimate: ReplayEstimate | null;
   onChange: (patch: Partial<VideoFields>) => void;
 }) {
   const t = useT();
@@ -129,7 +142,7 @@ function VideoRows({
           onChange={(codec) => onChange({ codec })}
         />
       </SettingRow>
-      <SettingRow label={t("settings.replay.quality")}>
+      <SettingRow label={t("settings.replay.quality")} help={estimate ? qualityHelp(estimate, video.fps) : undefined}>
         <span className="flex items-center gap-2">
           <Segmented<VideoQuality>
             label={named(t("settings.replay.quality"))}
@@ -498,6 +511,7 @@ export function ReplaySection({ focusKey = 0 }: { focusKey?: number }) {
               codecs={codecOptions}
               codecHelp={codecHelp(draft.video.codec)}
               sourceHeight={sourceHeight}
+              estimate={estimate}
               onChange={video}
             />
           </>
@@ -542,6 +556,7 @@ export function ReplaySection({ focusKey = 0 }: { focusKey?: number }) {
                 codecs={codecOptions}
                 codecHelp={codecHelp(recordFields.codec)}
                 sourceHeight={sourceHeight}
+                estimate={recordEstimate}
                 onChange={record}
               />
             )}

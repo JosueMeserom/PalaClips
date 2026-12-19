@@ -62,7 +62,23 @@
     "clipGone": "« {name} » n'existe plus : il a été supprimé ou déplacé.",
     "trashPending": "« {name} » part à la Corbeille.",
     "undo": "Annuler",
-    "compress": "Compresser"
+    "compress": "Compresser",
+    "select": "Sélectionner",
+    "selectHelp": "Aussi avec Ctrl + clic, ou Maj + clic pour plusieurs à la suite.",
+    "selectClip": "Sélectionner « {name} »",
+    "selectAll": "Tout sélectionner",
+    "selectEnd": "Arrêter la sélection",
+    "selection": "Clips sélectionnés",
+    "selected": {
+      "one": "{count} sélectionné",
+      "other": "{count} sélectionnés"
+    },
+    "join": "Assembler",
+    "joinHelp": "Du plus ancien au plus récent, dans un nouveau clip et sans réencodage.",
+    "joinSuffix": "assemblé",
+    "joining": "Assemblage… {percent}",
+    "joined": "Clips assemblés dans « {name} ».",
+    "trashPendingMany": "Déplacement de {count} clips vers la corbeille…"
   },
   "units": {
     "kb": "{value} Ko",
@@ -98,7 +114,9 @@
   "codecs": {
     "h264": "H.264",
     "hevc": "HEVC",
-    "av1": "AV1"
+    "av1": "AV1",
+    "aac": "AAC",
+    "opus": "Opus"
   },
   "keys": {
     "shift": "Maj",
@@ -350,6 +368,7 @@
       "encoderCpuNoGpu": "Aucun encodeur sur la carte graphique : le processeur encode la vidéo. En jeu, compte environ 1 cœur en 1080p30.",
       "encoderCpu": "Encodage par le processeur : en jeu, compte environ 1 cœur en 1080p30, le jeu peut perdre des fps.",
       "quality": "Qualité",
+      "qualityHelp": "Règle le débit de la vidéo. En {size} à {fps} : Qualité {quality}, Équilibré {balanced}, Léger {light}.",
       "qualities": {
         "quality": "Qualité",
         "balanced": "Équilibré",
@@ -409,6 +428,8 @@
     "audio": {
       "bitrate": "Débit audio",
       "bitrateHelp": "Pour chaque piste. Plus il est élevé, meilleur est le son et plus le clip est lourd.",
+      "codec": "Codec audio",
+      "codecHelp": "AAC est lu partout. Opus sonne mieux à bas débit, mais certains logiciels ne l'ouvrent pas.",
       "nameTaken": "« {name} » est déjà le nom d'une autre piste.",
       "trackName": "Nom de la piste {name}",
       "offsetOf": "Décalage de {name} en millisecondes",
@@ -599,6 +620,10 @@
     "quota_deleted": "Quota atteint : clips les plus anciens supprimés définitivement : {count} ({size_mb} Mo libérés).",
     "export_too_short": "la découpe doit durer au moins une demi-seconde",
     "export_cancelled": "export annulé",
+    "join_other_codec": "Assemblage impossible sans réencodage : « {name} » utilise un autre codec vidéo.",
+    "join_other_resolution": "Assemblage impossible sans réencodage : « {name} » a une autre résolution.",
+    "join_other_tracks": "Assemblage impossible sans réencodage : « {name} » a d'autres pistes audio.",
+    "join_other_encoding": "Assemblage impossible sans réencodage : « {name} » a été enregistré avec d'autres réglages.",
     "update_available": "PalaClips {version} est disponible : installe-la dans Réglages → Général → Mises à jour.",
     "update_failed": "mise à jour impossible : {detail}",
     "update_while_recording": "un enregistrement est en cours : arrête-le avant d'installer la mise à jour",
@@ -629,7 +654,12 @@
     "soloShort": "S",
     "volume": "Volume de {name}",
     "position": "Position de lecture",
-    "retry": "Réessayer"
+    "retry": "Réessayer",
+    "atCutEnd": "À la fin de la découpe",
+    "loopCut": "Lire la découpe en boucle",
+    "stopAtCut": "Arrêter à la fin de la découpe",
+    "videoHeight": "Hauteur de la vidéo",
+    "videoHeightHelp": "Glisse pour changer la hauteur ; double-clic pour la valeur normale."
   },
   "export": {
     "title": "Découpe",
@@ -665,6 +695,7 @@
     "rename": "Renommer",
     "copy": "Copier le fichier",
     "trash": "Mettre à la Corbeille",
+    "selectAll": "Tout sélectionner",
     "menu": "Toutes les actions du clip",
     "playPause": "Lecture ou pause",
     "seek": "Reculer ou avancer d'une seconde",
@@ -808,6 +839,8 @@
     "av1Warning": "AV1 : souvent illisible sur téléphone dans Discord.",
     "audioBitrate": "Débit audio, par piste",
     "audioAuto": "Automatique",
+    "audioCodec": "Codec audio",
+    "opusWarning": "Opus : certains logiciels et téléphones ne le lisent pas.",
     "allTracks": "Garder toutes les pistes",
     "allTracksHelp": "Discord ne lit que la piste 1.",
     "drop": "Dépose des vidéos ici",

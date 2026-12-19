@@ -56,8 +56,12 @@ pub fn default_names(language: Language) -> DefaultNames {
     }
 }
 
+pub fn every_default_names() -> [DefaultNames; 3] {
+    [Language::Fr, Language::En, Language::Es].map(default_names)
+}
+
 fn forget_default_names(audio: &mut AudioSettings) {
-    let defaults = [Language::Fr, Language::En, Language::Es].map(default_names);
+    let defaults = every_default_names();
     let forget = |label: &mut Option<String>, pick: fn(&DefaultNames) -> &String| {
         if label
             .as_ref()

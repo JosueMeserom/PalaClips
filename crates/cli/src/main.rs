@@ -22,8 +22,8 @@ use clap::{Parser, Subcommand};
 use palaclips_engine::{
     EngineConfig, VERSION,
     config::{
-        CaptureTarget, DEFAULT_AUDIO_KBPS, EncoderChoice, GpuPriority, OutputResolution,
-        VideoCodec, VideoQuality, VideoSettings,
+        AudioEncoding, CaptureTarget, DEFAULT_AUDIO_KBPS, EncoderChoice, GpuPriority,
+        OutputResolution, VideoCodec, VideoQuality, VideoSettings,
     },
     replay::{buffer_window, estimate_buffer_bytes},
 };
@@ -1175,7 +1175,7 @@ fn run_capture(
                     sync_offset: Hns::from_millis(offset_ms.into()),
                 },
                 Mixdown::None,
-                DEFAULT_AUDIO_KBPS,
+                AudioEncoding::default(),
             )
         })
         .collect::<palaclips_engine::Result<Vec<_>>>()?;

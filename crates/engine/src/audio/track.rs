@@ -20,7 +20,8 @@ use super::mixdown::{MixBus, MixIn, Mixdown};
 use super::sum::StreamSum;
 use super::{AudioSource, CHANNELS, PeakMeter, SAMPLE_RATE};
 use crate::clock::Hns;
-use crate::encode::AacEncoder;
+use crate::config::AudioEncoding;
+use crate::encode::AudioEncoder;
 use crate::error::{EngineError, Result};
 use crate::events::{EngineEvent, Localized, Severity, TrackState};
 use crate::foreground::{ForegroundWatch, ForegroundWindow};
@@ -93,10 +94,9 @@ impl AudioTrack {
             sync_offset,
         }: TrackTiming,
         mixdown: Mixdown,
-        bitrate_kbps: u32,
+        encoding: AudioEncoding,
     ) -> Result<Self> {
-        let encoder =
-            AacEncoder::open_with_bitrate(SAMPLE_RATE, CHANNELS, i64::from(bitrate_kbps) * 1_000)?;
+        let encoder = AudioEncoder::open_with(encoding, SAMPLE_RATE, CHANNELS)?;
         let title = title.into();
         let stream = AudioStream {
             codec_parameters: encoder.codec_parameters(),
@@ -212,7 +212,7 @@ struct Worker {
     stats: AudioTrackStats,
     filled: Vec<f32>,
     mixing: Mixing,
-    encoder: AacEncoder,
+    encoder: AudioEncoder,
     packets: Sender<AVPacket>,
     alerts: Sender<EngineEvent>,
     stop: Arc<Waitable>,
@@ -385,7 +385,8 @@ impl Worker {
                 _ => streams[0].name.clone(),
             };
             self.sum.reset(streams.len(), self.filler.written_frames());
-            self.report(TrackState::Capturing, Some(name.clone()));
+            let shown = (self.source != AudioSource::DesktopExceptPalaClips).then(|| name.clone());
+            self.report(TrackState::Capturing, shown);
             if self.source.is_application() {
                 tracing::info!(track = %self.title, app = %name, instances = streams.len(), "application rattachée");
                 if current_device.is_some() {

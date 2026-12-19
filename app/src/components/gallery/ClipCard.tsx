@@ -1,5 +1,5 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { Copy, Ellipsis, Film, FolderOpen, Pencil, Play, Shrink, Star, Trash2 } from "lucide-react";
+import { Check, Copy, Ellipsis, Film, FolderOpen, Pencil, Play, Shrink, Star, Trash2 } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { bytes, clock } from "../../lib/format.ts";
 import { autoNamed, clipTitle, dayLabel, timeOfDay } from "../../lib/gallery.ts";
@@ -171,9 +171,11 @@ export function ClipCard({
   appOrder,
   focusable,
   playOnClick,
+  selected,
   renaming,
   renameError,
   onAction,
+  onSelect,
   onRename,
   onRenameCancel,
   onFocus,
@@ -184,9 +186,12 @@ export function ClipCard({
   appOrder: string[];
   focusable: boolean;
   playOnClick: boolean;
+  /** Null while no selection is being made. */
+  selected: boolean | null;
   renaming: boolean;
   renameError: string | null;
   onAction: (action: ClipAction) => void;
+  onSelect: (extend: boolean) => void;
   onRename: (name: string) => void;
   onRenameCancel: () => void;
   onFocus: () => void;
@@ -216,9 +221,9 @@ export function ClipCard({
         card.current?.focus();
         setMenuOpen(true);
       }}
-      className={`gallery-card group @container relative flex h-full flex-col rounded-md border border-line bg-surface hover:border-line-strong hover:bg-surface-hover ${
-        menuOpen ? "z-20" : ""
-      }`}
+      className={`gallery-card group @container relative flex h-full flex-col rounded-md border bg-surface hover:bg-surface-hover ${
+        selected ? "border-ink ring-1 ring-ink" : "border-line hover:border-line-strong"
+      } ${menuOpen ? "z-20" : ""}`}
     >
       <div className="relative aspect-video overflow-hidden rounded-t-[5px] bg-meter-ground">
         {clip.thumbnail ? (
@@ -293,14 +298,30 @@ export function ClipCard({
         })}
         aria-description={clip.favorite ? t("gallery.favorites") : undefined}
         aria-keyshortcuts={CARD_SHORTCUTS}
+        aria-pressed={selected ?? undefined}
         onClick={(event) => {
-          if (playOnClick || event.detail === 0) onAction("open");
+          if (selected !== null || event.ctrlKey || event.shiftKey) onSelect(event.shiftKey);
+          else if (playOnClick || event.detail === 0) onAction("open");
         }}
-        onDoubleClick={playOnClick ? undefined : () => onAction("open")}
+        onDoubleClick={playOnClick || selected !== null ? undefined : () => onAction("open")}
         onFocus={onFocus}
         onKeyDown={keyDown}
         className="absolute inset-0 rounded-md"
       />
+      <button
+        type="button"
+        tabIndex={-1}
+        role="checkbox"
+        aria-checked={selected ?? false}
+        aria-label={t("gallery.selectClip", { name: title })}
+        title={t("gallery.selectClip", { name: title })}
+        onClick={(event) => onSelect(event.shiftKey)}
+        className={`pressable absolute top-1.5 right-1.5 z-10 flex size-7 items-center justify-center rounded-md border ${
+          selected ? "border-ink bg-ink text-ground" : "border-ink/70 bg-ground/70 text-ink"
+        } ${selected === null ? "opacity-0 group-hover:opacity-100" : ""}`}
+      >
+        {selected && <Check size={17} strokeWidth={3} aria-hidden />}
+      </button>
       <div className="absolute top-[calc(56.25cqw+4px)] right-1.5 z-10 flex items-center">
         <button
           type="button"

@@ -170,7 +170,11 @@ impl Default for VideoSettings {
 
 impl VideoSettings {
     pub fn bitrate_kbps_for(&self, width: u32, height: u32) -> u32 {
-        let bits_per_pixel = match self.quality {
+        self.preset_kbps(self.quality, width, height)
+    }
+
+    pub fn preset_kbps(&self, quality: VideoQuality, width: u32, height: u32) -> u32 {
+        let bits_per_pixel = match quality {
             VideoQuality::Quality => 0.30,
             VideoQuality::Balanced => 0.18,
             VideoQuality::Light => 0.08,
@@ -211,6 +215,38 @@ pub const SYNC_OFFSET_RANGE_MS: std::ops::RangeInclusive<i32> = -1_000..=1_000;
 pub const DEFAULT_AUDIO_KBPS: u32 = 192;
 pub const AUDIO_KBPS_RANGE: std::ops::RangeInclusive<u32> = 64..=320;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AudioCodec {
+    #[default]
+    Aac,
+    Opus,
+}
+
+impl AudioCodec {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Aac => "AAC",
+            Self::Opus => "Opus",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AudioEncoding {
+    pub codec: AudioCodec,
+    pub kbps: u32,
+}
+
+impl Default for AudioEncoding {
+    fn default() -> Self {
+        Self {
+            codec: AudioCodec::default(),
+            kbps: DEFAULT_AUDIO_KBPS,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AppTrack {
     pub exe_name: String,
@@ -242,6 +278,7 @@ impl Default for DefaultNames {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AudioSettings {
+    pub codec: AudioCodec,
     pub bitrate_kbps: u32,
     pub record_full_mix: bool,
     pub full_mix_label: Option<String>,
@@ -267,6 +304,7 @@ pub struct AudioSettings {
 impl Default for AudioSettings {
     fn default() -> Self {
         Self {
+            codec: AudioCodec::default(),
             bitrate_kbps: DEFAULT_AUDIO_KBPS,
             record_full_mix: true,
             full_mix_label: None,
@@ -291,6 +329,13 @@ impl Default for AudioSettings {
 }
 
 impl AudioSettings {
+    pub fn encoding(&self) -> AudioEncoding {
+        AudioEncoding {
+            codec: self.codec,
+            kbps: self.bitrate_kbps,
+        }
+    }
+
     pub fn full_mix_title(&self) -> &str {
         self.full_mix_label
             .as_deref()

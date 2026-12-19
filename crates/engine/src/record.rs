@@ -621,7 +621,7 @@ fn write_all(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::encode::AacEncoder;
+    use crate::encode::AudioEncoder;
 
     const AAC: Hns = Hns(213_333);
     const DEAD_PID: u32 = u32::MAX - 1;
@@ -636,7 +636,7 @@ mod tests {
     }
 
     fn tone() -> Result<(MuxStream, Vec<AVPacket>)> {
-        let mut encoder = AacEncoder::open(48_000, 2)?;
+        let mut encoder = AudioEncoder::open(48_000, 2)?;
         let samples: Vec<f32> = (0..48_000 * 2 * 4)
             .map(|index| ((index / 2) as f32 * 0.05).sin() * 0.3)
             .collect();

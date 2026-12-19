@@ -794,6 +794,7 @@ pub fn run() {
             commands::track_peaks,
             commands::start_export,
             commands::cancel_export,
+            commands::join_clips,
             commands::list_recent_clips,
             commands::list_encoders,
             commands::memory_status,

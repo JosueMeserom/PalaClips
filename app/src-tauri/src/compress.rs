@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use palaclips_engine::config::AudioCodec;
 use palaclips_engine::events::Localized;
 use palaclips_engine::library::{
     AudioPlan, AudioSelection, CompressCodec, CompressPlan, CompressRequest, Quality, SourceInfo,
@@ -59,6 +60,8 @@ pub struct PlanInput {
     pub audio: Option<AudioSelection>,
     #[serde(default)]
     pub audio_kbps: Option<u32>,
+    #[serde(default)]
+    pub audio_codec: AudioCodec,
     #[serde(default)]
     pub start_secs: f64,
     #[serde(default)]
@@ -174,6 +177,7 @@ impl EngineSlot {
                 all_tracks: input.source.all_tracks,
                 audio: input.source.audio.clone(),
                 audio_kbps: input.source.audio_kbps,
+                audio_codec: input.source.audio_codec,
                 start_secs: input.source.start_secs,
                 end_secs: input.source.end_secs,
                 plan: input.plan.clone(),

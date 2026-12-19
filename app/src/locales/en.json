@@ -62,7 +62,23 @@
     "clipGone": "“{name}” no longer exists: it was deleted or moved.",
     "trashPending": "Moving “{name}” to the Recycle Bin…",
     "undo": "Undo",
-    "compress": "Compress"
+    "compress": "Compress",
+    "select": "Select",
+    "selectHelp": "Also with Ctrl + click, or Shift + click for several in a row.",
+    "selectClip": "Select “{name}”",
+    "selectAll": "Select all",
+    "selectEnd": "Stop selecting",
+    "selection": "Selected clips",
+    "selected": {
+      "one": "{count} selected",
+      "other": "{count} selected"
+    },
+    "join": "Join",
+    "joinHelp": "From the oldest to the newest, in a new clip and without re-encoding.",
+    "joinSuffix": "joined",
+    "joining": "Joining… {percent}",
+    "joined": "Clips joined in “{name}”.",
+    "trashPendingMany": "Moving {count} clips to the Recycle Bin…"
   },
   "units": {
     "kb": "{value} KB",
@@ -98,7 +114,9 @@
   "codecs": {
     "h264": "H.264",
     "hevc": "HEVC",
-    "av1": "AV1"
+    "av1": "AV1",
+    "aac": "AAC",
+    "opus": "Opus"
   },
   "keys": {
     "shift": "Shift",
@@ -350,6 +368,7 @@
       "encoderCpuNoGpu": "No encoder on the graphics card: the processor encodes the video. In game, expect about 1 core at 1080p30.",
       "encoderCpu": "Encoding on the processor: in game, expect about 1 core at 1080p30, and the game may lose fps.",
       "quality": "Quality",
+      "qualityHelp": "Sets the video bitrate. At {size} and {fps}: Quality {quality}, Balanced {balanced}, Light {light}.",
       "qualities": {
         "quality": "Quality",
         "balanced": "Balanced",
@@ -409,6 +428,8 @@
     "audio": {
       "bitrate": "Audio bitrate",
       "bitrateHelp": "For each track. The higher it is, the better the sound and the larger the clip.",
+      "codec": "Audio codec",
+      "codecHelp": "AAC plays everywhere. Opus sounds better at low bitrates, but some programs cannot open it.",
       "nameTaken": "“{name}” is already the name of another track.",
       "trackName": "Name of the {name} track",
       "offsetOf": "{name} offset in milliseconds",
@@ -599,6 +620,10 @@
     "quota_deleted": "Quota reached: the oldest clips were permanently deleted ({count}, {size_mb} MB freed).",
     "export_too_short": "the trimmed clip must be at least half a second long",
     "export_cancelled": "export cancelled",
+    "join_other_codec": "Cannot be joined without re-encoding: “{name}” uses another video codec.",
+    "join_other_resolution": "Cannot be joined without re-encoding: “{name}” has another resolution.",
+    "join_other_tracks": "Cannot be joined without re-encoding: “{name}” has other audio tracks.",
+    "join_other_encoding": "Cannot be joined without re-encoding: “{name}” was recorded with other settings.",
     "update_available": "PalaClips {version} is available: install it in Settings → General → Updates.",
     "update_failed": "couldn't update: {detail}",
     "update_while_recording": "a recording is in progress: stop it before installing the update",
@@ -629,7 +654,12 @@
     "soloShort": "S",
     "volume": "{name} volume",
     "position": "Playback position",
-    "retry": "Retry"
+    "retry": "Retry",
+    "atCutEnd": "At the end of the trimmed part",
+    "loopCut": "Loop the trimmed part",
+    "stopAtCut": "Stop at the end of the trimmed part",
+    "videoHeight": "Video height",
+    "videoHeightHelp": "Drag to change the height; double-click for the default."
   },
   "export": {
     "title": "Trim",
@@ -665,6 +695,7 @@
     "rename": "Rename",
     "copy": "Copy the file",
     "trash": "Move to the Recycle Bin",
+    "selectAll": "Select all",
     "menu": "All clip actions",
     "playPause": "Play or pause",
     "seek": "Back or forward one second",
@@ -808,6 +839,8 @@
     "av1Warning": "AV1: often won't play on phones in Discord.",
     "audioBitrate": "Audio bitrate, per track",
     "audioAuto": "Automatic",
+    "audioCodec": "Audio codec",
+    "opusWarning": "Opus: some programs and phones cannot play it.",
     "allTracks": "Keep every track",
     "allTracksHelp": "Discord only plays track 1.",
     "drop": "Drop videos here",

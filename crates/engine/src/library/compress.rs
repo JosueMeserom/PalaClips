@@ -17,8 +17,8 @@ use super::export::{
 };
 use super::media::open_input;
 use super::stream_title;
-use crate::config::{AUDIO_KBPS_RANGE, EncoderChoice, VideoCodec};
-use crate::encode::{AacEncoder, EncoderInfo, Size, SystemFrameEncoder, pick_encoder};
+use crate::config::{AUDIO_KBPS_RANGE, AudioCodec, AudioEncoding, EncoderChoice, VideoCodec};
+use crate::encode::{AudioEncoder, EncoderInfo, Size, SystemFrameEncoder, pick_encoder};
 use crate::error::{EngineError, Result};
 use crate::mux::{Mp4Writer, MuxStream};
 
@@ -131,6 +131,8 @@ pub struct CompressRequest {
     pub audio: Option<AudioSelection>,
     #[serde(default)]
     pub audio_kbps: Option<u32>,
+    #[serde(default)]
+    pub audio_codec: AudioCodec,
     #[serde(default)]
     pub start_secs: f64,
     #[serde(default)]
@@ -665,7 +667,7 @@ struct AudioIn {
 
 struct AudioOut {
     mixer: Mixer,
-    encoder: AacEncoder,
+    encoder: AudioEncoder,
 }
 
 struct Encode {
@@ -767,11 +769,11 @@ impl Encode {
         let mut outputs = Vec::new();
         for (output, chosen) in layout.iter().enumerate() {
             let title_track = if chosen.len() == 1 { chosen[0].0 } else { 0 };
-            let encoder = AacEncoder::open_with_bitrate(
-                MIX_RATE,
-                MIX_CHANNELS,
-                i64::from(plan.audio_kbps) * 1_000,
-            )?;
+            let encoding = AudioEncoding {
+                codec: request.audio_codec,
+                kbps: plan.audio_kbps,
+            };
+            let encoder = AudioEncoder::open_with(encoding, MIX_RATE, MIX_CHANNELS)?;
             specs.push(MuxStream {
                 codec_parameters: encoder.codec_parameters(),
                 time_base: encoder.time_base(),
@@ -1153,6 +1155,7 @@ mod tests {
             all_tracks: false,
             audio: None,
             audio_kbps: None,
+            audio_codec: AudioCodec::default(),
             start_secs: 0.0,
             end_secs: None,
             plan,
@@ -1258,6 +1261,7 @@ mod tests {
             all_tracks: false,
             audio: None,
             audio_kbps: None,
+            audio_codec: AudioCodec::default(),
             start_secs: 0.0,
             end_secs: None,
             plan,
@@ -1301,6 +1305,7 @@ mod tests {
             all_tracks: true,
             audio: None,
             audio_kbps: None,
+            audio_codec: AudioCodec::default(),
             start_secs: 0.0,
             end_secs: None,
             plan: plan(

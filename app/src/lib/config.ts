@@ -1,4 +1,4 @@
-import type { EngineConfig, RecordVideo } from "./ipc.ts";
+import type { AudioCodec, EngineConfig, RecordVideo } from "./ipc.ts";
 
 export type ConfigPatch = { [key: string]: unknown };
 
@@ -72,6 +72,7 @@ export function createConfigStore<T>(source: {
   };
 }
 
+export const AUDIO_CODECS: AudioCodec[] = ["aac", "opus"];
 export const AUDIO_KBPS = [64, 96, 128, 192, 256, 320];
 
 function audioSources(audio: EngineConfig["audio"]): string {

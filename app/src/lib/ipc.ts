@@ -68,6 +68,7 @@ export interface ReplayEstimate {
   width: number;
   height: number;
   video_kbps: number;
+  preset_kbps: { quality: number; balanced: number; light: number };
   audio_tracks: number;
   bytes: number;
   file_bytes_per_minute: number;
@@ -390,6 +391,10 @@ export function startExport(exportInput: ExportInput): Promise<number> {
   return invoke<number>("start_export", { export: exportInput });
 }
 
+export function joinClips(paths: string[], name: string): Promise<number> {
+  return invoke<number>("join_clips", { paths, name });
+}
+
 export function cancelExport(id: number): Promise<void> {
   return invoke("cancel_export", { id });
 }
@@ -404,6 +409,7 @@ export function onExportFinished(handler: (finished: ExportFinished) => void): P
   return listen<ExportFinished>("export-finished", (message) => handler(message.payload));
 }
 
+export type AudioCodec = "aac" | "opus";
 export type CompressCodec = "h264" | "av1";
 export type CompressQuality = "good" | "fair" | "low";
 
@@ -446,6 +452,7 @@ export interface CompressPlanInput {
   all_tracks: boolean;
   audio: CompressAudio | null;
   audio_kbps: number | null;
+  audio_codec: AudioCodec;
   start_secs: number;
   end_secs: number | null;
 }
@@ -657,6 +664,7 @@ export interface EngineConfig {
     gpu_priority: GpuPriority;
   };
   audio: {
+    codec: AudioCodec;
     bitrate_kbps: number;
     record_full_mix: boolean;
     full_mix_label: string | null;

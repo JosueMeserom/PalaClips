@@ -119,6 +119,7 @@ pub fn run(args: &CompressArgs) -> Result<()> {
         all_tracks: args.all_tracks,
         audio,
         audio_kbps: None,
+        audio_codec: palaclips_engine::config::AudioCodec::default(),
         start_secs: args.start,
         end_secs: args.end,
         plan,

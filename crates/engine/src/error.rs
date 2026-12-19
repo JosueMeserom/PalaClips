@@ -114,6 +114,9 @@ pub enum EngineError {
     #[error("export annulé")]
     ExportCancelled,
 
+    #[error("« {name} » ne peut pas suivre le premier clip sans réencodage : {reason:?}")]
+    CannotJoin { name: String, reason: JoinMismatch },
+
     #[error("compression annulée")]
     CompressCancelled,
 
@@ -143,6 +146,15 @@ pub enum EngineError {
 
     #[error("moins de {} s en mémoire depuis le dernier clip", min_clip_secs())]
     ClipTooShort,
+}
+
+/// What keeps a clip from being put after the first one as it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JoinMismatch {
+    Codec,
+    Resolution,
+    Tracks,
+    Encoding,
 }
 
 fn min_clip_secs() -> i64 {
@@ -221,6 +233,13 @@ impl EngineError {
             Self::DiskFull => Localized::new("disk_full"),
             Self::ExportTooShort => Localized::new("export_too_short"),
             Self::ExportCancelled => Localized::new("export_cancelled"),
+            Self::CannotJoin { name, reason } => Localized::new(match reason {
+                JoinMismatch::Codec => "join_other_codec",
+                JoinMismatch::Resolution => "join_other_resolution",
+                JoinMismatch::Tracks => "join_other_tracks",
+                JoinMismatch::Encoding => "join_other_encoding",
+            })
+            .with("name", name),
             Self::CompressCancelled => Localized::new("compress_cancelled"),
             Self::NotAVideo => Localized::new("not_a_video"),
             Self::FileMissing => Localized::new("file_missing"),

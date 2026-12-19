@@ -1,6 +1,7 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { ArrowLeft, Copy, FolderOpen, Pause, Play, Star, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRightToLine, Copy, FolderOpen, Pause, Play, Repeat, Star, Trash2 } from "lucide-react";
 import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type CutEnd, CutWatch, resumeAt } from "../../lib/cutEnd.ts";
 import { bytes, clock } from "../../lib/format.ts";
 import { autoNamed, clipTitle, dayLabel, preciseTime, timeOfDay } from "../../lib/gallery.ts";
 import { errorText, t as translate, useT } from "../../lib/i18n.ts";
@@ -30,6 +31,7 @@ import {
   heardMix,
   openingMix,
 } from "../../lib/playerMix.ts";
+import { saveCutEnd, savedCutEnd } from "../../lib/playerView.ts";
 import { ScrubSession } from "../../lib/scrubSession.ts";
 import { type TrackLabels, kindOfTitle, trackColor } from "../../lib/tracks.ts";
 import type { DraftRequest } from "../../lib/compressDrafts.ts";
@@ -37,12 +39,17 @@ import { ExportBar } from "./ExportBar.tsx";
 import { type Shortcut, Shortcuts } from "./Shortcuts.tsx";
 import { MIN_RANGE_SECS, type Range, Timeline } from "./Timeline.tsx";
 import { TrackLane } from "./TrackLane.tsx";
+import { VideoPane } from "./VideoPane.tsx";
 
 const STEP_SECS = 1;
 const MIX_SAVE_MS = 400;
 const BUTTON =
   "pressable inline-flex h-9 items-center gap-2 rounded-md border border-line-strong px-3 font-medium text-ink hover:bg-surface-hover";
 const HEADER_LABEL = "max-[1100px]:sr-only";
+const CUT_END_BUTTONS = [
+  { mode: "loop", icon: Repeat, labelKey: "player.loopCut", key: "L" },
+  { mode: "stop", icon: ArrowRightToLine, labelKey: "player.stopAtCut", key: null },
+] as const;
 
 function playerShortcuts(): Shortcut[] {
   return [
@@ -51,6 +58,7 @@ function playerShortcuts(): Shortcut[] {
     { keys: [",", "."], label: translate("shortcuts.frame") },
     { keys: ["I", "O"], label: translate("shortcuts.cutPoints") },
     { keys: [translate("keys.home"), translate("keys.end")], label: translate("shortcuts.jumpCut") },
+    { keys: ["L"], label: translate("player.loopCut") },
     { keys: [translate("keys.escape")], label: translate("shortcuts.back") },
   ];
 }
@@ -105,6 +113,9 @@ export function Player({
   const [duration, setDuration] = useState(clip.duration_secs);
   const [playing, setPlaying] = useState(false);
   const [range, setRange] = useState<Range>({ start: 0, end: clip.duration_secs });
+  const [cutEnd, setCutEnd] = useState<CutEnd>(savedCutEnd);
+  const cut = useRef({ range, cutEnd });
+  cut.current = { range, cutEnd };
   const [tracks, setTracks] = useState<TrackFile[] | null>(null);
   const [tracksFailed, setTracksFailed] = useState<string | null>(null);
   const [mixState, setMixState] = useState<ClipMix>({ tracks: [], full_mix_chosen: false });
@@ -171,6 +182,13 @@ export function Player({
     const container = root.current;
     if (!element || !container) return;
     let frameRequest = 0;
+    const watch = new CutWatch();
+    const guardCut = () => {
+      const { range, cutEnd } = cut.current;
+      if (element.paused || element.seeking || scrub.scrubbing || !watch.reached(cutEnd, element.currentTime, range)) return;
+      if (cutEnd === "stop") element.pause();
+      element.currentTime = cutEnd === "loop" ? range.start : Math.max(range.start, range.end - frame);
+    };
     const paint = (seconds?: number) => {
       const span = element.duration || duration || 1;
       const now = seconds ?? (scrub.scrubbing ? scrub.position : element.currentTime);
@@ -188,6 +206,7 @@ export function Player({
       paint();
     };
     const loop = () => {
+      guardCut();
       paint();
       frameRequest = requestAnimationFrame(loop);
     };
@@ -201,6 +220,14 @@ export function Player({
       cancelAnimationFrame(frameRequest);
       paint();
     };
+    const moved = () => watch.moved(element.currentTime, cut.current.range);
+    const ended = () => {
+      stop();
+      const { range, cutEnd } = cut.current;
+      if (cutEnd !== "loop" || range.end < element.duration - 2 * frame) return;
+      element.currentTime = range.start;
+      element.play().catch((failure) => setError(errorText(failure)));
+    };
     const metadata = () => {
       if (Number.isFinite(element.duration)) {
         setDuration(element.duration);
@@ -210,7 +237,9 @@ export function Player({
     };
     element.addEventListener("play", start);
     element.addEventListener("pause", stop);
-    element.addEventListener("ended", stop);
+    element.addEventListener("ended", ended);
+    element.addEventListener("timeupdate", guardCut);
+    element.addEventListener("seeking", moved);
     element.addEventListener("seeked", seeked);
     element.addEventListener("loadedmetadata", metadata);
     paint();
@@ -218,11 +247,13 @@ export function Player({
       cancelAnimationFrame(frameRequest);
       element.removeEventListener("play", start);
       element.removeEventListener("pause", stop);
-      element.removeEventListener("ended", stop);
+      element.removeEventListener("ended", ended);
+      element.removeEventListener("timeupdate", guardCut);
+      element.removeEventListener("seeking", moved);
       element.removeEventListener("seeked", seeked);
       element.removeEventListener("loadedmetadata", metadata);
     };
-  }, [duration, fps, tracks, scrub]);
+  }, [duration, fps, frame, tracks, scrub]);
 
   const seek = (seconds: number) => {
     const element = video.current;
@@ -233,8 +264,19 @@ export function Player({
   const toggle = () => {
     const element = video.current;
     if (!element) return;
-    if (element.paused) element.play().catch((failure) => setError(errorText(failure)));
-    else element.pause();
+    if (!element.paused) {
+      element.pause();
+      return;
+    }
+    const from = resumeAt(cutEnd, element.currentTime, range, frame);
+    if (from !== element.currentTime) element.currentTime = from;
+    element.play().catch((failure) => setError(errorText(failure)));
+  };
+
+  const toggleCutEnd = (mode: CutEnd) => {
+    const next = cutEnd === mode ? "continue" : mode;
+    setCutEnd(next);
+    saveCutEnd(next);
   };
 
   const keys = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -253,6 +295,7 @@ export function Player({
       else if (event.key === "End") seek(range.end);
       else if (key === "i") setRange((current) => ({ ...current, start: Math.min(now, current.end - MIN_RANGE_SECS) }));
       else if (key === "o") setRange((current) => ({ ...current, end: Math.max(now, current.start + MIN_RANGE_SECS) }));
+      else if (key === "l") toggleCutEnd("loop");
       else if (event.key === "Escape") onBack();
       else return false;
       return true;
@@ -356,7 +399,7 @@ export function Player({
       <p role="status" className={notice ? "border-b border-line bg-surface-2 px-5 py-3 text-[13px] text-ink" : "sr-only"}>
         {notice}
       </p>
-      <div className="flex justify-center bg-meter-ground">
+      <VideoPane>
         <video
           ref={video}
           src={convertFileSrc(clip.path, MEDIA_SCHEME)}
@@ -364,9 +407,9 @@ export function Player({
           preload="metadata"
           playsInline
           onClick={toggle}
-          className="aspect-video max-h-[min(40vh,calc(100vh-380px))] min-h-28 w-full max-w-full bg-black object-contain"
+          className="size-full bg-black object-contain"
         />
-      </div>
+      </VideoPane>
       <div className="flex items-center gap-4 border-b border-line px-5 py-2">
         <button
           type="button"
@@ -382,8 +425,26 @@ export function Player({
         </span>
         <Timeline duration={duration} fps={fps} range={range} position={position} scrub={scrub} onSeek={seek} onRange={setRange} />
         <span className="score w-16 shrink-0 text-right text-[17px] font-medium text-ink-2">{clock(duration)}</span>
+        <span role="group" aria-label={t("player.atCutEnd")} className="-ml-1 flex shrink-0 gap-1">
+          {CUT_END_BUTTONS.map(({ mode, icon: Icon, labelKey, key }) => (
+            <button
+              key={mode}
+              type="button"
+              aria-pressed={cutEnd === mode}
+              aria-label={t(labelKey)}
+              aria-keyshortcuts={key ?? undefined}
+              title={key ? t("shortcuts.withKey", { label: t(labelKey), key }) : t(labelKey)}
+              onClick={() => toggleCutEnd(mode)}
+              className={`pressable flex size-9 items-center justify-center rounded-md border ${
+                cutEnd === mode ? "border-ink bg-surface-2 text-ink" : "border-transparent text-ink-3 hover:bg-surface-hover hover:text-ink"
+              }`}
+            >
+              <Icon size={17} aria-hidden />
+            </button>
+          ))}
+        </span>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div data-tracks className="min-h-14 flex-1 basis-0 overflow-y-auto">
         {tracksFailed ? (
           <div role="alert" className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3">
             <p className="flex-1 text-[13px] text-warn">{tracksFailed}</p>

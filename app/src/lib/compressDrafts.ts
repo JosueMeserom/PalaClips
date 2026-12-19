@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { errorText } from "./i18n.ts";
 import {
+  type AudioCodec,
   type CompressCodec,
   type CompressPlan,
   type CompressPlanView,
@@ -27,6 +28,7 @@ export interface CompressOptions {
   codec: CompressCodec;
   allTracks: boolean;
   audioKbps: number | null;
+  audioCodec: AudioCodec;
 }
 
 export interface Draft {
@@ -56,7 +58,7 @@ interface State {
 }
 
 let state: State = {
-  options: { preset: "discord", freeMb: 100, codec: "h264", allTracks: false, audioKbps: null },
+  options: { preset: "discord", freeMb: 100, codec: "h264", allTracks: false, audioKbps: null, audioCodec: "aac" },
   drafts: [],
 };
 let nextKey = 1;
@@ -100,6 +102,7 @@ export function planInput(draft: Draft, options: CompressOptions) {
     all_tracks: options.allTracks,
     audio: (options.allTracks ? draft.mix?.all : draft.mix?.single) ?? null,
     audio_kbps: options.audioKbps,
+    audio_codec: options.audioCodec,
     start_secs: draft.startSecs,
     end_secs: draft.endSecs,
   };

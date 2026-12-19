@@ -12,17 +12,31 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   (APP-08).
 - Débit audio réglable de 64 à 320 kb/s par piste : Audio pour le replay et les enregistrements,
   Compression pour les fichiers compressés, qui restent en automatique par défaut (AUD-12).
+- Codec audio au choix, AAC ou Opus, pour les clips et pour les fichiers compressés. AAC reste le
+  codec par défaut (AUD-13).
 - Lecture en un clic depuis la galerie et les derniers clips, au choix dans Réglages → Général
   (GAL-03).
 - Mix complet à l'ouverture d'un clip : coupé, seul ou avec les autres pistes. Seul, on entend tout
   le son du PC sans doubler le jeu ni le micro (GAL-04).
+- Lecteur : la vidéo s'agrandit en glissant son bord inférieur ; un double-clic rend la hauteur
+  normale (GAL-03).
+- Lecteur : lecture en boucle de la découpe (touche L), ou arrêt à sa fin, pour vérifier le début et
+  la fin choisis (GAL-06).
+- Galerie : sélection de plusieurs clips (bouton Sélectionner, Ctrl ou Maj + clic, Ctrl+A) pour les
+  compresser ou les mettre à la corbeille ensemble, avec un seul Annuler (GAL-09).
+- Galerie : assemblage de plusieurs clips en un seul, sans réencodage. Si un clip n'a pas le même
+  format que les autres, le message dit lequel et pourquoi (GAL-10).
+- Icône claire quand la barre des tâches de Windows est claire.
 
 ### Changé
 - Réglages : "Après l'appui" dit que le clip continue toujours pendant cette durée, et "Commencer
   par le replay en mémoire" dit qu'il s'agit des enregistrements.
+- Réglages : Qualité indique le débit de chaque choix, en Mb/s, pour la taille et la cadence réglées.
+- Icône : le triangle est plus grand, surtout dans la zone de notification.
 
 ### Corrigé
 - Lecteur : isoler le Mix complet coupé par le réglage ne laissait entendre aucune piste.
+- État : le Mix complet n'affiche plus un nom interne en français sous son titre.
 
 ## [1.5.2] - 2026-12-18
 

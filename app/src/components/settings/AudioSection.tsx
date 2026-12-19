@@ -1,6 +1,6 @@
 import { FolderOpen, Search, X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { AUDIO_KBPS } from "../../lib/config.ts";
+import { AUDIO_CODECS, AUDIO_KBPS } from "../../lib/config.ts";
 import { bytes, decibels } from "../../lib/format.ts";
 import { exeStem } from "../../lib/games.ts";
 import { errorText, localeCompare, useT } from "../../lib/i18n.ts";
@@ -21,7 +21,7 @@ import { chosenName, trackColor, trackTitle } from "../../lib/tracks.ts";
 import { MeterBar, useTrackMeter } from "../MeterBar.tsx";
 import { AppGlyph } from "./AppGlyph.tsx";
 import { CalibrationPanel } from "./CalibrationPanel.tsx";
-import { NumberField, Select, SettingRow, Switch } from "./controls.tsx";
+import { NumberField, Segmented, Select, SettingRow, Switch } from "./controls.tsx";
 import { ConfigFooter, LoadError, useConfigDraft } from "./configDraft.tsx";
 
 const CALM_APP_TRACKS = 12;
@@ -574,6 +574,14 @@ export function AudioSection({ status }: { status: AppStatus | null }) {
             />
           ))}
         </ul>
+        <SettingRow label={t("settings.audio.codec")} help={t("settings.audio.codecHelp")}>
+          <Segmented
+            label={t("settings.audio.codec")}
+            value={audio.codec}
+            options={AUDIO_CODECS.map((value) => ({ value, label: t(`codecs.${value}`) }))}
+            onChange={(codec) => setAudio({ codec })}
+          />
+        </SettingRow>
         <SettingRow label={t("settings.audio.bitrate")} help={t("settings.audio.bitrateHelp")}>
           <Select
             label={t("settings.audio.bitrate")}

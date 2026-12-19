@@ -335,6 +335,48 @@ impl EngineSlot {
             mix: input.mix,
             mix_title: input.mix_title,
         };
+        self.run_export(app, request.output.clone(), move |report, cancel| {
+            palaclips_engine::library::export_clip(&request, &encoders, report, cancel)
+        })
+    }
+
+    pub fn join_clips(
+        &self,
+        app: &tauri::AppHandle,
+        paths: &[String],
+        name: &str,
+    ) -> Result<u32, Localized> {
+        let sources = paths
+            .iter()
+            .map(|path| self.known_clip(path))
+            .collect::<Result<Vec<_>, _>>()?;
+        let first = sources
+            .first()
+            .ok_or_else(|| Localized::new("clip_unknown"))?;
+        let name = name.trim();
+        palaclips_engine::config::check_file_name(name)?;
+        let output = unique_path(&first.with_file_name(format!("{name}.mp4")));
+        let request = palaclips_engine::library::JoinRequest {
+            sources,
+            output,
+            default_names: crate::settings::every_default_names().to_vec(),
+        };
+        self.run_export(app, request.output.clone(), move |report, cancel| {
+            palaclips_engine::library::join_clips(&request, report, cancel)
+        })
+    }
+
+    fn run_export(
+        &self,
+        app: &tauri::AppHandle,
+        output: PathBuf,
+        write: impl FnOnce(
+            &mut dyn FnMut(f64),
+            &std::sync::atomic::AtomicBool,
+        ) -> palaclips_engine::Result<()>
+        + Send
+        + 'static,
+    ) -> Result<u32, Localized> {
         let id = self
             .next_export
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -355,21 +397,16 @@ impl EngineSlot {
                             .ok();
                     }
                 };
-                let result = palaclips_engine::library::export_clip(
-                    &request,
-                    &encoders,
-                    &mut report,
-                    &cancel,
-                );
+                let result = write(&mut report, &cancel);
                 if let Err(error) = &result {
-                    tracing::warn!(%error, source = %request.source.display(), "export impossible");
+                    tracing::warn!(%error, output = %output.display(), "export impossible");
                 }
                 if let Some(slot) = app.try_state::<EngineSlot>() {
                     if let Ok(mut exports) = slot.exports.lock() {
                         exports.remove(&id);
                     }
                     if result.is_ok() {
-                        slot.library_changed(&app, std::slice::from_ref(&request.output));
+                        slot.library_changed(&app, std::slice::from_ref(&output));
                     }
                 }
                 app.emit(
@@ -379,7 +416,7 @@ impl EngineSlot {
                         path: result
                             .as_ref()
                             .ok()
-                            .map(|()| request.output.to_string_lossy().into_owned()),
+                            .map(|()| output.to_string_lossy().into_owned()),
                         error: result.err().map(|error| error.localized()),
                     },
                 )

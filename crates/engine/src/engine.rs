@@ -9,9 +9,7 @@ use rsmpeg::avcodec::AVPacket;
 use rsmpeg::avutil::AVRational;
 use rsmpeg::ffi::AV_PKT_FLAG_KEY;
 
-use crate::audio::{
-    AudioSource, AudioTrack, MixBus, Mixdown, PeakMeter, SAMPLE_RATE, TrackTiming, mix_lag_ms,
-};
+use crate::audio::{AudioSource, AudioTrack, MixBus, Mixdown, PeakMeter, TrackTiming, mix_lag_ms};
 use crate::calibrate::{
     Calibration, EMIT_SECONDS, TrackMeasurement, calibration_config, emit_flashes, measure_tracks,
     proposals, read_signals,
@@ -20,10 +18,11 @@ use crate::capture::{VideoCapture, VideoOutput, VideoStream, target_size};
 use crate::clock::{HNS_PER_SECOND, Hns};
 use crate::config::{
     AudioSettings, CaptureTarget, EncoderChoice, EngineConfig, RecordSplit, ReplayStorage,
-    VideoSettings,
+    VideoQuality, VideoSettings,
 };
 use crate::encode::{
-    EncoderInfo, Size, output_size, pick_encoder, try_output, video_encoders, write_thumbnail,
+    EncoderInfo, Size, output_size, packet_duration, pick_encoder, try_output, video_encoders,
+    write_thumbnail,
 };
 use crate::error::{EngineError, Result};
 use crate::events::{
@@ -49,7 +48,6 @@ const EVENT_QUEUE: usize = 256;
 const STATS_INTERVAL: Hns = Hns::from_millis(1_000);
 const LEVELS_FOCUSED: Hns = Hns::from_millis(50);
 const LEVELS_BACKGROUND: Hns = Hns::from_millis(100);
-pub(crate) const AAC_PACKET: Hns = Hns(1_024 * HNS_PER_SECOND / SAMPLE_RATE as i64);
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum LevelRate {
@@ -365,9 +363,18 @@ pub struct ReplayEstimate {
     pub width: u32,
     pub height: u32,
     pub video_kbps: u32,
+    pub preset_kbps: PresetKbps,
     pub audio_tracks: usize,
     pub bytes: u64,
     pub file_bytes_per_minute: u64,
+}
+
+/// The video bitrate each quality gives at the configured size and frame rate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+pub struct PresetKbps {
+    pub quality: u32,
+    pub balanced: u32,
+    pub light: u32,
 }
 
 pub fn estimate_replay(config: &EngineConfig) -> Result<ReplayEstimate> {
@@ -376,12 +383,18 @@ pub fn estimate_replay(config: &EngineConfig) -> Result<ReplayEstimate> {
     let video_kbps = config.video.bitrate_kbps_for(size.width, size.height);
     let audio_tracks = audio_sources(config).len();
     let audio_kbps = config.audio.bitrate_kbps;
+    let preset = |quality| config.video.preset_kbps(quality, size.width, size.height);
     Ok(ReplayEstimate {
         source_width: width,
         source_height: height,
         width: size.width,
         height: size.height,
         video_kbps,
+        preset_kbps: PresetKbps {
+            quality: preset(VideoQuality::Quality),
+            balanced: preset(VideoQuality::Balanced),
+            light: preset(VideoQuality::Light),
+        },
         audio_tracks,
         bytes: estimate_buffer_bytes(video_kbps, audio_kbps, audio_tracks, ring_window(config)),
         file_bytes_per_minute: estimate_file_bytes(video_kbps, audio_kbps, audio_tracks, 60.0),
@@ -1036,7 +1049,7 @@ impl Pipeline {
                         sync_offset: Hns::from_millis(offset_ms.into()),
                     },
                     mixdown,
-                    config.audio.bitrate_kbps,
+                    config.audio.encoding(),
                 )
             })
             .collect::<Result<Vec<_>>>()?;
@@ -1266,10 +1279,17 @@ impl Pipeline {
         match replay {
             Some(duration) => {
                 let frame = Hns(HNS_PER_SECOND / i64::from(self.video.fps));
-                plan_clip(video, audio, duration, frame, AAC_PACKET).map(|plan| plan.video_from)
+                plan_clip(video, audio, duration, frame, self.audio_packet())
+                    .map(|plan| plan.video_from)
             }
             None => video.start_index(video.newest()?),
         }
+    }
+
+    fn audio_packet(&self) -> Hns {
+        self.specs
+            .get(1)
+            .map_or(Hns::ZERO, |spec| packet_duration(&spec.codec_parameters))
     }
 
     fn record_layout(&self, config: &EngineConfig) -> RecordLayout {
@@ -1277,7 +1297,7 @@ impl Pipeline {
             specs: titled(&self.specs, config),
             time_bases: self.time_bases.clone(),
             frame: Hns(HNS_PER_SECOND / i64::from(self.video.fps)),
-            audio_packet: AAC_PACKET,
+            audio_packet: self.audio_packet(),
         }
     }
 
@@ -1738,7 +1758,7 @@ impl Pipeline {
         let duration = Hns(i64::from(config.replay.duration_secs) * HNS_PER_SECOND);
         let frame = Hns(HNS_PER_SECOND / i64::from(self.video.fps));
         let (video, audio) = self.rings.split_first().ok_or(EngineError::NoStream)?;
-        let plan = plan_clip(video, audio, duration, frame, AAC_PACKET)
+        let plan = plan_clip(video, audio, duration, frame, self.audio_packet())
             .filter(ClipPlan::worth_saving)
             .ok_or(EngineError::ClipTooShort)?;
         let mut packets = Vec::new();

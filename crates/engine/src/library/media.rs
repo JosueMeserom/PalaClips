@@ -333,7 +333,7 @@ mod tests {
     use rsmpeg::avcodec::AVPacket;
 
     use super::*;
-    use crate::encode::AacEncoder;
+    use crate::encode::AudioEncoder;
 
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir()
@@ -348,7 +348,7 @@ mod tests {
         let mut streams = Vec::new();
         let mut packets: Vec<(usize, AVPacket)> = Vec::new();
         for (index, title) in ["Mix", "Discord"].into_iter().enumerate() {
-            let mut encoder = AacEncoder::open(48_000, 2).expect("aac");
+            let mut encoder = AudioEncoder::open(48_000, 2).expect("aac");
             let samples = vec![0.05f32 * (index + 1) as f32; 48_000 * 2 * seconds];
             for chunk in samples.chunks(960) {
                 encoder

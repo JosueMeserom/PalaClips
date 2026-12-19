@@ -16,6 +16,7 @@ mod compress;
 mod compress_audio;
 mod export;
 mod index;
+mod join;
 mod media;
 mod watch;
 
@@ -26,6 +27,7 @@ pub use compress::{
 pub use compress_audio::AudioSelection;
 pub use export::{ExportRequest, export_clip, partial_path};
 pub use index::{Clip, ClipKind, ClipQuery, ClipSort, Library, SyncReport};
+pub use join::{JoinRequest, join_clips};
 pub use media::{
     PEAK_BINS, TrackCache, TrackFile, copy_file_to_clipboard, thumbnail_from_file, track_peaks,
 };

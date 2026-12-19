@@ -168,6 +168,7 @@ mod file_tests {
             all_tracks,
             audio: Some(audio),
             audio_kbps: None,
+            audio_codec: crate::config::AudioCodec::default(),
             start_secs: 0.0,
             end_secs: None,
             plan,

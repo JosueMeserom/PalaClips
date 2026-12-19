@@ -13,7 +13,9 @@ use serde::Deserialize;
 use super::media::open_input;
 use super::stream_title;
 use crate::config::EncoderChoice;
-use crate::encode::{AacEncoder, EncoderInfo, Size, SystemFrameEncoder, codec_of_id, pick_encoder};
+use crate::encode::{
+    AudioEncoder, EncoderInfo, Size, SystemFrameEncoder, codec_of_id, pick_encoder,
+};
 use crate::error::{EngineError, Result};
 use crate::mux::{Mp4Writer, MuxStream};
 
@@ -178,7 +180,7 @@ struct Export<'a> {
     video_base: AVRational,
     precise: Option<PreciseVideo>,
     audio: Vec<AudioIn>,
-    mix: Option<(Mixer, AacEncoder)>,
+    mix: Option<(Mixer, AudioEncoder)>,
 }
 
 impl<'a> Export<'a> {
@@ -268,7 +270,7 @@ impl<'a> Export<'a> {
             title: None,
         }];
         let mix = if request.mix && !selected.is_empty() {
-            let encoder = AacEncoder::open(MIX_RATE, MIX_CHANNELS)?;
+            let encoder = AudioEncoder::open(MIX_RATE, MIX_CHANNELS)?;
             specs.push(MuxStream {
                 codec_parameters: encoder.codec_parameters(),
                 time_base: encoder.time_base(),
@@ -556,7 +558,7 @@ pub(super) mod file_tests {
 
     const FPS: i32 = 30;
 
-    fn scratch(name: &str) -> PathBuf {
+    pub(in crate::library) fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir()
             .join("palaclips-export-tests")
             .join(format!("{name}-{}", std::process::id()));
@@ -617,7 +619,7 @@ pub(super) mod file_tests {
             .map(|packet| (packet.pts as f64 / f64::from(FPS), 0, packet))
             .collect();
         for (track, title) in ["Mix", "Discord"].into_iter().enumerate() {
-            let mut encoder = AacEncoder::open(MIX_RATE, MIX_CHANNELS).expect("aac");
+            let mut encoder = AudioEncoder::open(MIX_RATE, MIX_CHANNELS).expect("aac");
             let samples = vec![0.2f32; MIX_RATE as usize * MIX_CHANNELS * seconds as usize];
             for chunk in samples.chunks(960) {
                 encoder

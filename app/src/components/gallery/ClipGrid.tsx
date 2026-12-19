@@ -1,6 +1,7 @@
 import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type GridRow, gridRows, neighbour } from "../../lib/gallery.ts";
 import type { Clip, ClipSort } from "../../lib/ipc.ts";
+import type { Selection } from "../../lib/selection.ts";
 import type { TrackLabels } from "../../lib/tracks.ts";
 import { type ClipAction, ClipCard } from "./ClipCard.tsx";
 
@@ -33,11 +34,13 @@ export function ClipGrid({
   focused,
   restoreFocus,
   playOnClick,
+  selection,
   renaming,
   renameError,
   scroller,
   onFocus,
   onAction,
+  onSelect,
   onRename,
   onRenameCancel,
 }: {
@@ -48,11 +51,13 @@ export function ClipGrid({
   focused: number;
   restoreFocus: number;
   playOnClick: boolean;
+  selection: Selection | null;
   renaming: string | null;
   renameError: string | null;
   scroller: RefObject<HTMLDivElement | null>;
   onFocus: (index: number) => void;
   onAction: (clip: Clip, action: ClipAction) => void;
+  onSelect: (clip: Clip, extend: boolean) => void;
   onRename: (clip: Clip, name: string) => void;
   onRenameCancel: () => void;
 }) {
@@ -202,16 +207,24 @@ export function ClipGrid({
             {row.clips.map((clip, offset) => {
               const index = row.first + offset;
               return (
-                <div key={clip.path} role="gridcell" data-index={index} className="min-w-0">
+                <div
+                  key={clip.path}
+                  role="gridcell"
+                  aria-selected={selection?.has(clip.path)}
+                  data-index={index}
+                  className="min-w-0"
+                >
                   <ClipCard
                     clip={clip}
                     labels={labels}
                     appOrder={appOrder}
                     focusable={index === focused}
                     playOnClick={playOnClick}
+                    selected={selection && selection.has(clip.path)}
                     renaming={renaming === clip.path}
                     renameError={renaming === clip.path ? renameError : null}
                     onAction={(action) => onAction(clip, action)}
+                    onSelect={(extend) => onSelect(clip, extend)}
                     onRename={(name) => onRename(clip, name)}
                     onRenameCancel={onRenameCancel}
                     onFocus={() => onFocus(index)}

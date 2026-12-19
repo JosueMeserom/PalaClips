@@ -63,6 +63,7 @@ sans lui, encodage par le processeur (ENC-06, v1.1).
 | AUD-10 | Changement de périphérique de sortie/entrée par défaut (casque branché/débranché) suivi à chaud. |
 | AUD-11 | **Décalage de synchro par piste** (−1000 à +1000 ms, positif = son retardé) pour compenser les périphériques virtuels (Voicemeeter...), avec un **assistant de calibrage** : flash + bip émis comme par un jeu, capturés et mesurés, valeur proposée pour chaque piste. |
 | AUD-12 | Débit audio réglable, de 64 à 320 kb/s par piste (192 par défaut). |
+| AUD-13 | Codec audio au choix : **AAC** (défaut, lu partout) ou **Opus**, pour les clips et pour la compression. |
 
 ### 2.4 Replay instantané (RPL)
 
@@ -71,7 +72,7 @@ sans lui, encodage par le processeur (ENC-06, v1.1).
 | RPL-01 | Replay armé au démarrage (option), armé/désarmé par raccourci et par le menu de la zone de notification. |
 | RPL-02 | Durée réglable de 5 s à 60 min. |
 | RPL-03 | **Estimation de la RAM** affichée en direct pendant le réglage ((débit vidéo + audio) × fenêtre du tampon, + 7 % de surcharge mesurée). |
-| RPL-11 | **Estimation de la taille** (v1.3), à jour pendant le réglage : Mo par minute, taille d'un clip à la durée du replay et avec l'"après" ; pour l'enregistrement, Mo par minute et par heure. Débit vidéo effectif (résolution et fps réels de la source) + AAC × pistes enregistrées + conteneur ; encodage en CBR, donc un seul chiffre "≈", à ±10 % des vrais clips ; unités binaires comme la galerie. |
+| RPL-11 | **Estimation de la taille** (v1.3), à jour pendant le réglage : Mo par minute, taille d'un clip à la durée du replay et avec l'"après" ; pour l'enregistrement, Mo par minute et par heure. Débit vidéo effectif (résolution et fps réels de la source) + AAC × pistes enregistrées + conteneur ; encodage en CBR, donc un seul chiffre "≈", à ±10 % des vrais clips ; unités binaires comme la galerie. Le débit de chaque qualité est affiché en Mb/s. |
 | RPL-04 | Stockage du buffer en **RAM** (défaut) ou sur **disque** (longues durées). |
 | RPL-05 | Sauvegarde par raccourci : fichier prêt en **< 500 ms** pour 60 s à 40 Mb/s, début sur image clé, pistes alignées. |
 | RPL-06 | La sauvegarde ne vole **jamais** le focus du jeu ; confirmation par toast Windows + son (désactivable). |
@@ -108,12 +109,14 @@ sans lui, encodage par le processeur (ENC-06, v1.1).
 |---|---|
 | GAL-01 | Grille de clips avec miniature, durée, jeu, date, taille, type (replay / enregistrement). |
 | GAL-02 | Filtres (jeu, type, favoris, période), tri, recherche par nom ; fluide avec 5 000 clips. |
-| GAL-03 | Lecteur intégré avec déplacement fluide, y compris sur un fichier de 4 Go ; clic ou glisser sur la barre de temps **ou sur n'importe quelle piste audio** (v1.3.1), la tête de lecture se cale sur l'entrée et la sortie à 8 px près et suit l'entrée quand on la déplace. Pendant le glisser (v1.4), le curseur, le temps et la zone jouée suivent la souris à chaque image ; l'image est chargée quand la souris s'arrête (120 ms) et au relâchement, une seule demande à la fois (la dernière position gagne) ; l'audio se recale à la fin et la lecture reprend si elle tournait. v1.4.1 : un double-clic ou Entrée sur une carte de "Derniers clips" (État) ouvre ce clip dans le lecteur ; le fermer ramène à État ; fichier disparu → message sur État et carte retirée. Réglage "Lire en un clic" (Général, désactivé par défaut) : un clic sur une carte de la galerie ou de "Derniers clips" ouvre le clip et lance la lecture. |
+| GAL-03 | Lecteur intégré avec déplacement fluide, y compris sur un fichier de 4 Go ; clic ou glisser sur la barre de temps **ou sur n'importe quelle piste audio** (v1.3.1), la tête de lecture se cale sur l'entrée et la sortie à 8 px près et suit l'entrée quand on la déplace. Pendant le glisser (v1.4), le curseur, le temps et la zone jouée suivent la souris à chaque image ; l'image est chargée quand la souris s'arrête (120 ms) et au relâchement, une seule demande à la fois (la dernière position gagne) ; l'audio se recale à la fin et la lecture reprend si elle tournait. v1.4.1 : un double-clic ou Entrée sur une carte de "Derniers clips" (État) ouvre ce clip dans le lecteur ; le fermer ramène à État ; fichier disparu → message sur État et carte retirée. Réglage "Lire en un clic" (Général, désactivé par défaut) : un clic sur une carte de la galerie ou de "Derniers clips" ouvre le clip et lance la lecture. La hauteur de la vidéo se règle en glissant son bord inférieur. |
 | GAL-04 | Dans le lecteur : **chaque piste audio** peut être coupée, isolée (solo) ou réglée en volume. v1.4 : réglage "Couper le Mix complet à la lecture" (Général, activé par défaut) : à l'ouverture d'un clip qui a une piste Jeu ou une piste d'appli, la piste 1 est coupée (jamais si le clip n'a que le mix, ou le mix et le micro) ; elle se réactive dans le lecteur. Le réglage "Mix complet à l'ouverture d'un clip" le remplace : coupé (par défaut), seul, ou avec les autres. Seul : la piste 1 s'ouvre en solo dès que le clip a une autre piste ; isoler une autre piste prend sa place, couper la piste 1 rend les autres. Isoler la piste 1 coupée par le réglage la fait entendre. L'état muet/solo/volume est retenu par clip. L'export et la compression avec toutes les pistes ne suivent pas cette coupure automatique : la piste 1 reste dans les fichiers sauf si on l'a coupée soi-même. La compression en piste unique d'un clip dont on a touché les pistes mixe ce qu'on entend, coupure automatique comprise (CMP-04). |
 | GAL-05 | Renommer, favori, supprimer (vers la Corbeille), ouvrir l'emplacement, **copier le fichier** dans le presse-papiers (glisser dans Discord). |
-| GAL-06 | Découpe : export **rapide** sans réencodage (sur images clés) ou **précis** (réencodage matériel). |
+| GAL-06 | Découpe : export **rapide** sans réencodage (sur images clés) ou **précis** (réencodage matériel). Lecture en boucle de la découpe ou arrêt à sa fin. |
 | GAL-07 | Export : choix des pistes à garder, ou **mixage en une seule piste** (partage Discord/réseaux). |
 | GAL-08 | Les clips ajoutés hors de l'app dans le dossier apparaissent automatiquement. |
+| GAL-09 | Sélection de plusieurs clips (bouton, case, Ctrl ou Maj + clic, Ctrl+A) : compresser, mettre à la corbeille avec un seul Annuler, assembler. |
+| GAL-10 | **Assemblage sans réencodage** de plusieurs clips, du plus ancien au plus récent, dans un nouveau fichier ; refusé avec la raison si le codec, la taille, les pistes ou l'encodage diffèrent. Les originaux ne changent pas. |
 
 ### 2.8 Application (APP)
 
