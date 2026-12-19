@@ -88,7 +88,6 @@ impl Shell for TauriShell {
 mod tests {
     use palaclips_app_core::clips::LibraryChange;
     use palaclips_app_core::export::{ExportFinished, ExportProgress};
-    use palaclips_engine::EngineConfig;
     use palaclips_engine::events::{EngineEvent, EngineState};
 
     use super::*;
@@ -100,7 +99,7 @@ mod tests {
             AppEvent::Engine(EngineEvent::StateChanged {
                 state: EngineState::Idle,
             }),
-            AppEvent::ConfigChanged(Box::new(EngineConfig::default())),
+            AppEvent::ConfigChanged(Box::default()),
             AppEvent::HotkeysChanged,
             AppEvent::LibraryChanged(LibraryChange {
                 removed: Vec::new(),
