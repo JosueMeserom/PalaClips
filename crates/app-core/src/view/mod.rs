@@ -5,6 +5,7 @@ pub mod gallery;
 pub mod games;
 pub mod leave_guard;
 pub mod levels;
+pub mod library;
 pub mod mix;
 pub mod quality_tabs;
 pub mod scrub;
