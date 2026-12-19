@@ -40,13 +40,13 @@ pub enum JobState {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct CompressJob {
-    id: u32,
-    source: String,
-    target_bytes: u64,
-    codec: CompressCodec,
-    plan: CompressPlan,
+    pub id: u32,
+    pub source: String,
+    pub target_bytes: u64,
+    pub codec: CompressCodec,
+    pub plan: CompressPlan,
     #[serde(flatten)]
-    state: JobState,
+    pub state: JobState,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -153,6 +153,9 @@ impl AppCore {
             probe_source(Path::new(&input.source.path))?;
         }
         let mut queue = self.compress.lock().map_err(|_| internal_error())?;
+        if !inputs.is_empty() {
+            self.ensure_worker(&mut queue)?;
+        }
         let mut added = Vec::new();
         for input in inputs {
             let source = PathBuf::from(&input.source.path);
@@ -180,9 +183,6 @@ impl AppCore {
             queue.requests.insert(id, request);
             queue.jobs.push(job.clone());
             added.push(job);
-        }
-        if !added.is_empty() {
-            self.ensure_worker(&mut queue)?;
         }
         for job in &added {
             self.emit_job(job);
@@ -240,14 +240,15 @@ impl AppCore {
         if !queue.requests.contains_key(&id) {
             return Err(Localized::new("clip_unknown"));
         }
-        let Some(job) = queue.jobs.iter_mut().find(|job| {
+        let Some(position) = queue.jobs.iter().position(|job| {
             job.id == id && matches!(job.state, JobState::Failed { .. } | JobState::Cancelled)
         }) else {
             return Ok(());
         };
+        self.ensure_worker(&mut queue)?;
+        let job = &mut queue.jobs[position];
         job.state = JobState::Queued;
         self.emit_job(job);
-        self.ensure_worker(&mut queue)?;
         Ok(())
     }
 
@@ -424,17 +425,18 @@ mod tests {
         app.core
             .compress_jobs()
             .iter()
-            .map(|job| {
-                let state = match job.state {
-                    JobState::Queued => "queued",
-                    JobState::Running { .. } => "running",
-                    JobState::Done { .. } => "done",
-                    JobState::Failed { .. } => "failed",
-                    JobState::Cancelled => "cancelled",
-                };
-                (job.id, state)
-            })
+            .map(|job| (job.id, name_of(&job.state)))
             .collect()
+    }
+
+    fn name_of(state: &JobState) -> &'static str {
+        match state {
+            JobState::Queued => "queued",
+            JobState::Running { .. } => "running",
+            JobState::Done { .. } => "done",
+            JobState::Failed { .. } => "failed",
+            JobState::Cancelled => "cancelled",
+        }
     }
 
     fn done(app: &TestApp) -> JobState {
@@ -472,6 +474,34 @@ mod tests {
                 copy_bytes: None,
             },
         }
+    }
+
+    #[test]
+    fn an_added_file_is_compressed_without_any_other_action() {
+        let app = TestApp::new("compress-worker");
+        *app.core.encoders_cache() = Some(Vec::new());
+        let video = app.video_clip("source");
+        app.core.open_library().expect("library");
+        app.shell.clear();
+        let mut input = input(&video);
+        input.plan.copy_bytes = Some(1_137);
+        app.core.compress_add(vec![input]).expect("added");
+        app.shell.wait_for(|event| {
+            matches!(event, AppEvent::CompressChanged(job)
+                if matches!(job.state, JobState::Done { .. } | JobState::Failed { .. }))
+        });
+        let mut seen: Vec<&str> = app
+            .shell
+            .events()
+            .iter()
+            .filter_map(|event| match event {
+                AppEvent::CompressChanged(job) => Some(name_of(&job.state)),
+                _ => None,
+            })
+            .collect();
+        seen.dedup();
+        assert_eq!(seen, ["queued", "running", "done"]);
+        assert!(app.core.finished_output(1).expect("output").is_file());
     }
 
     #[test]

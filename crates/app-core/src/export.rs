@@ -173,6 +173,52 @@ mod tests {
         assert!(app.core.exports.lock().expect("exports").is_empty());
     }
 
+    fn finished(app: &TestApp) -> ExportFinished {
+        app.shell
+            .wait_for(|event| matches!(event, AppEvent::ExportFinished(_)));
+        let events = app.shell.events();
+        let finished = events.into_iter().find_map(|event| match event {
+            AppEvent::ExportFinished(finished) => Some(finished),
+            _ => None,
+        });
+        finished.expect("finished")
+    }
+
+    #[test]
+    fn an_exported_clip_is_announced_and_joins_the_library() {
+        let app = TestApp::new("export-done");
+        let clip = app.video_clip("source");
+        app.core.open_library().expect("library");
+        let input = ExportInput {
+            tracks: Vec::new(),
+            ..input(&clip, "copy")
+        };
+        let id = app.core.start_export(input).expect("started");
+        let finished = finished(&app);
+        assert_eq!((finished.id, finished.error.is_none()), (id, true));
+        let copy = clip.with_file_name("copy.mp4");
+        assert_eq!(finished.path.as_deref(), copy.to_str());
+        assert!(copy.is_file());
+        assert!(app.core.get_clip(&copy.to_string_lossy()).is_ok());
+        assert!(app.core.exports.lock().expect("exports").is_empty());
+    }
+
+    #[test]
+    fn a_failed_export_says_why_and_is_forgotten() {
+        let app = TestApp::new("export-failed");
+        let clip = app.video_clip("source");
+        app.core.open_library().expect("library");
+        let input = ExportInput {
+            start_secs: 50.0,
+            end_secs: 40.0,
+            ..input(&clip, "copy")
+        };
+        app.core.start_export(input).expect("started");
+        let finished = finished(&app);
+        assert!(finished.path.is_none() && finished.error.is_some());
+        assert!(app.core.exports.lock().expect("exports").is_empty());
+    }
+
     #[test]
     fn an_export_never_takes_the_name_of_an_existing_file() {
         let dir = Scratch::new("export-name");
