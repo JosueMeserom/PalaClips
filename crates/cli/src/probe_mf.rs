@@ -1,6 +1,7 @@
 use std::mem::ManuallyDrop;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
+use palaclips_engine::paths::private_bytes;
 use windows::Win32::Media::MediaFoundation::{
     CMSH264EncoderMFT, CODECAPI_AVEncMPVDefaultBPictureCount, CODECAPI_AVEncNumWorkerThreads,
     CODECAPI_AVEncVideoMaxNumRefFrame, CODECAPI_AVLowLatencyMode, ICodecAPI, IMFTransform,
@@ -13,7 +14,6 @@ use windows::Win32::Media::MediaFoundation::{
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
 };
-use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX};
 use windows::Win32::System::Threading::GetCurrentProcess;
 use windows::Win32::System::Variant::{VARIANT, VARIANT_0, VARIANT_0_0, VARIANT_0_0_0, VT_UI4};
 use windows::core::{GUID, Interface};
@@ -43,16 +43,9 @@ pub struct ProbeMfArgs {
     out: Option<std::path::PathBuf>,
 }
 
-pub(crate) fn private_mb() -> f64 {
-    let mut counters = PROCESS_MEMORY_COUNTERS_EX {
-        cb: size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32,
-        ..Default::default()
-    };
-    // SAFETY: the pseudo-handle of the current process is valid and `counters` is sized by `cb`.
-    let _ = unsafe {
-        GetProcessMemoryInfo(GetCurrentProcess(), (&raw mut counters).cast(), counters.cb)
-    };
-    counters.PrivateUsage as f64 / 1e6
+pub(crate) fn private_mb() -> Result<f64> {
+    let bytes = private_bytes().context("mémoire du processus illisible")?;
+    Ok(bytes as f64 / 1e6)
 }
 
 fn uint(value: u32) -> VARIANT {
@@ -84,7 +77,7 @@ fn set(api: &ICodecAPI, name: &str, key: &GUID, value: u32) {
 
 #[expect(clippy::too_many_lines)]
 pub fn probe_mf(args: &ProbeMfArgs) -> Result<()> {
-    let start = private_mb();
+    let start = private_mb()?;
     // SAFETY: plain COM and Media Foundation initialisation for this thread and process.
     unsafe {
         CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
@@ -96,8 +89,8 @@ pub fn probe_mf(args: &ProbeMfArgs) -> Result<()> {
     let api: ICodecAPI = mft.cast()?;
     println!(
         "MFT créé : privée {:.0} Mo (+{:.0})",
-        private_mb(),
-        private_mb() - start
+        private_mb()?,
+        private_mb()? - start
     );
     set(
         &api,
@@ -163,8 +156,8 @@ pub fn probe_mf(args: &ProbeMfArgs) -> Result<()> {
     }
     println!(
         "types posés : privée {:.0} Mo (+{:.0})",
-        private_mb(),
-        private_mb() - start
+        private_mb()?,
+        private_mb()? - start
     );
     let frame_bytes = args.width * args.height * 3 / 2;
     // SAFETY: stream 0 exists once the types are set.
@@ -228,8 +221,8 @@ pub fn probe_mf(args: &ProbeMfArgs) -> Result<()> {
             println!(
                 "{} image(s) : privée {:.0} Mo (+{:.0}), {packets} paquets",
                 index + 1,
-                private_mb(),
-                private_mb() - start
+                private_mb()?,
+                private_mb()? - start
             );
         }
     }

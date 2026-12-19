@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use anyhow::{Result, anyhow, bail};
+use anyhow::{Result, anyhow, bail, ensure};
 use crossbeam_channel::{Receiver, RecvTimeoutError, unbounded};
 use palaclips_engine::player::{Event, Player};
 use serde_json::{Value, json};
@@ -61,6 +61,7 @@ struct Session {
     events: Receiver<Event>,
     opened_at: Instant,
     private_mb: Vec<f64>,
+    audible: bool,
 }
 
 impl Session {
@@ -79,11 +80,16 @@ impl Session {
             self.player.redraw();
         }
         if self.opened_at.elapsed() >= MEMORY_PERIOD * self.private_mb.len() as u32 {
-            self.private_mb.push(private_mb());
+            self.private_mb.push(private_mb()?);
         }
         match self.events.recv_timeout(at_most.min(TICK)) {
             Ok(Event::Failed(error)) => Err(error.into()),
-            Ok(event) => Ok(Some(event)),
+            Ok(event) => {
+                if let Event::Audible(audible) = event {
+                    self.audible = audible;
+                }
+                Ok(Some(event))
+            }
             Err(RecvTimeoutError::Timeout) => Ok(None),
             Err(RecvTimeoutError::Disconnected) => bail!("lecteur arrêté"),
         }
@@ -107,6 +113,7 @@ impl Session {
     }
 
     fn measure_seeks(&mut self, count: u32, duration: f64) -> Result<Value> {
+        ensure!(duration > 0.0, "durée du clip inconnue");
         let mut times = Vec::new();
         let mut worst_gap = 0.0f64;
         for index in 1..=count {
@@ -170,7 +177,7 @@ pub fn play(args: &PlayArgs) -> Result<()> {
 }
 
 fn report(args: &PlayArgs, window: HWND) -> Result<Value> {
-    let before_mb = private_mb();
+    let before_mb = private_mb()?;
     let (sender, events) = unbounded();
     let opened_at = Instant::now();
     let player = Player::open(&args.file, window, &args.gains, args.start, move |event| {
@@ -183,6 +190,7 @@ fn report(args: &PlayArgs, window: HWND) -> Result<Value> {
         events,
         opened_at,
         private_mb: Vec::new(),
+        audible: true,
     };
     let ((duration, tracks), opened_ms) = session.expect(|event| match event {
         Event::Opened {
@@ -202,18 +210,25 @@ fn report(args: &PlayArgs, window: HWND) -> Result<Value> {
     let playback = session.play(args.seconds)?;
     let memory = &session.private_mb;
     let half = memory.len() / 2;
-    let highest = |part: &[f64]| part.iter().copied().fold(0.0, f64::max);
+    let highest = |part: &[f64]| part.iter().copied().max_by(f64::total_cmp).map(rounded);
+    let stats = session.player.stats();
     Ok(json!({
         "duration_s": rounded(duration),
         "tracks": tracks,
         "opened_ms": rounded(opened_ms),
         "first_image_ms": rounded(opened_ms + image_ms),
+        "images": {
+            "shown": stats.shown,
+            "skipped": stats.skipped,
+            "on_graphics_card": stats.on_graphics_card,
+        },
+        "audible": session.audible,
         "seeks": seeks,
         "playback": playback,
         "private_mb": {
             "before": rounded(before_mb),
-            "highest_first_half": rounded(highest(&memory[..half])),
-            "highest_second_half": rounded(highest(&memory[half..])),
+            "highest_first_half": highest(&memory[..half]),
+            "highest_second_half": highest(&memory[half..]),
             "last": memory.last().copied().map(rounded),
         },
     }))
