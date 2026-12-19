@@ -39,8 +39,9 @@ ouverte (APP-02, PERF-01).
 `AppCore` (`crates/app-core/src/app/`) tient les réglages, le moteur et l'`AppStatus`. Il parle au
 système par le trait `Shell` (`shell.rs`) : émettre un `AppEvent`, afficher un toast, jouer un son,
 rafraîchir la zone de notification, prendre ou rendre un raccourci. `TauriShell`
-(`app/src-tauri/src/shell.rs`) est sa seule implémentation hors des tests. Les commandes Tauri ne
-font qu'appeler `AppCore`.
+(`app/src-tauri/src/shell.rs`) est sa seule implémentation hors des tests. Presque toutes les
+commandes Tauri ne font qu'appeler `AppCore` ; l'état du stockage et de la mémoire, le choix d'une
+appli, le démarrage avec Windows et le menu de la zone de notification restent dans `app/src-tauri`.
 
 `crates/app-core/src/view/` contient les règles d'affichage sans interface : formats, dates, grille de
 la galerie, vumètres, mixage du lecteur, glisser, brouillons de compression, garde de sortie. L'UI
