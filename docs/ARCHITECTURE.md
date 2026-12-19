@@ -32,8 +32,19 @@ ouverte (APP-02, PERF-01).
 |---|---|---|
 | `crates/engine` | Capture, audio, encodage, replay, mux, sources, bibliothèque de clips | **Non, jamais** |
 | `crates/cli` | Banc de test du moteur, une sous-commande par phase | Non |
-| `app/src-tauri` | Shell : commandes, événements, zone de notification, raccourcis, plugins | Oui |
+| `crates/app-core` | Logique de l'app : réglages, état, réactions aux événements du moteur, bibliothèque, export, compression, raccourcis, textes, règles d'affichage (`view`) | **Non, jamais** |
+| `app/src-tauri` | Shell : commandes, événements, fenêtre, zone de notification, toasts, plugins | Oui |
 | `app/src` | UI React 19 + TypeScript + Tailwind 4 | - |
+
+`AppCore` (`crates/app-core/src/app/`) tient les réglages, le moteur et l'`AppStatus`. Il parle au
+système par le trait `Shell` (`shell.rs`) : émettre un `AppEvent`, afficher un toast, jouer un son,
+rafraîchir la zone de notification, prendre ou rendre un raccourci. `TauriShell`
+(`app/src-tauri/src/shell.rs`) est sa seule implémentation hors des tests. Les commandes Tauri ne
+font qu'appeler `AppCore`.
+
+`crates/app-core/src/view/` contient les règles d'affichage sans interface : formats, dates, grille de
+la galerie, vumètres, mixage du lecteur, glisser, brouillons de compression, garde de sortie. L'UI
+React a encore ses propres versions dans `app/src/lib/` ; les deux suivent les mêmes tests.
 
 Modules du moteur (`crates/engine/src/`) :
 
@@ -303,8 +314,8 @@ est enregistré, micro compris (comme la piste 1 d'OBS envoyée au stream).
 
 ## 6. IPC (contrat)
 
-Source de vérité : `app/src-tauri/src/commands.rs`, `crates/engine/src/events.rs`,
-miroir TypeScript `app/src/lib/ipc.ts`.
+Source de vérité : `app/src-tauri/src/commands.rs`, `app/src-tauri/src/shell.rs` (noms des
+événements), `crates/app-core/src/shell.rs`, `crates/engine/src/events.rs`, miroir TypeScript `app/src/lib/ipc.ts`.
 
 Textes : aucune phrase affichée ne traverse l'IPC. Une erreur de commande est un
 `Localized { code, params }` ; le front l'affiche par `messages.<code>` de
