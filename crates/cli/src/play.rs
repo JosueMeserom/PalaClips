@@ -10,7 +10,8 @@ use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    DestroyWindow, GetClientRect, IsWindow, WS_EX_NOACTIVATE, WS_OVERLAPPEDWINDOW,
+    DestroyWindow, GetClientRect, IsWindow, WS_EX_NOACTIVATE, WS_EX_TOPMOST, WS_OVERLAPPEDWINDOW,
+    WS_POPUP,
 };
 
 use crate::probe_av::{create_window, pump_messages};
@@ -46,6 +47,11 @@ pub struct PlayArgs {
     width: i32,
     #[arg(long, default_value_t = 720)]
     height: i32,
+    #[arg(
+        long,
+        help = "Couvre l'écran principal, au premier plan mais sans prendre le clavier"
+    )]
+    fullscreen: bool,
 }
 
 struct Session {
@@ -143,11 +149,15 @@ impl Session {
 pub fn play(args: &PlayArgs) -> Result<()> {
     // SAFETY: plain process-wide setting, done before any window exists.
     unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)? };
-    let window = create_window(
-        WS_EX_NOACTIVATE,
-        WS_OVERLAPPEDWINDOW,
-        Some((80, 80, args.width, args.height)),
-    )?;
+    let window = if args.fullscreen {
+        create_window(WS_EX_NOACTIVATE | WS_EX_TOPMOST, WS_POPUP, None)?
+    } else {
+        create_window(
+            WS_EX_NOACTIVATE,
+            WS_OVERLAPPEDWINDOW,
+            Some((80, 80, args.width, args.height)),
+        )?
+    };
     let report = report(args, window);
     // SAFETY: the window was created on this thread; the player that drew in it is gone.
     unsafe {
