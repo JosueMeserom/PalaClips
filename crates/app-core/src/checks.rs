@@ -75,18 +75,20 @@ impl AppCore {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::scratch;
+    use crate::testing::Scratch;
 
     #[test]
     fn a_clips_folder_is_created_and_left_empty_by_the_write_check() {
-        let dir = scratch("write-check").join("new").join("clips");
+        let scratch = Scratch::new("write-check");
+        let dir = scratch.join("new").join("clips");
         assert!(is_writable(&dir));
         assert_eq!(std::fs::read_dir(&dir).expect("dir").count(), 0);
     }
 
     #[test]
     fn a_file_in_place_of_the_clips_folder_is_not_writable() {
-        let file = scratch("write-check-file").join("clips");
+        let scratch = Scratch::new("write-check-file");
+        let file = scratch.join("clips");
         std::fs::write(&file, b"").expect("write");
         assert!(!is_writable(&file));
     }

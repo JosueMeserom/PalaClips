@@ -12,6 +12,7 @@ app/src-tauri/target/
 
 /test-output/
 *.mp4
+!crates/app-core/fixtures/blank.mp4
 *.mkv
 *.wav
 !docs/**/*.wav

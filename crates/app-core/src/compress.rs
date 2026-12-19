@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -149,11 +149,13 @@ impl AppCore {
         self: &Arc<Self>,
         inputs: Vec<CompressInput>,
     ) -> Result<Vec<CompressJob>, Localized> {
+        for input in &inputs {
+            probe_source(Path::new(&input.source.path))?;
+        }
         let mut queue = self.compress.lock().map_err(|_| internal_error())?;
         let mut added = Vec::new();
         for input in inputs {
             let source = PathBuf::from(&input.source.path);
-            probe_source(&source)?;
             queue.next += 1;
             let id = queue.next;
             let request = CompressRequest {
@@ -257,13 +259,16 @@ impl AppCore {
         if queue.worker {
             return Ok(());
         }
-        queue.worker = true;
         let core = self.clone();
         std::thread::Builder::new()
             .name("palaclips-compress".into())
             .spawn(move || run_queue(&core))
-            .map(|_| ())
-            .map_err(|_| internal_error())
+            .map_err(|error| {
+                tracing::warn!(%error, "file de compression non démarrée");
+                internal_error()
+            })?;
+        queue.worker = true;
+        Ok(())
     }
 
     fn finished_output(&self, id: u32) -> Result<PathBuf, Localized> {
@@ -327,7 +332,10 @@ fn run_queue(core: &AppCore) {
                 fraction: 0.0,
             },
         );
-        let encoders = core.encoders().unwrap_or_default();
+        let encoders = core.encoders().unwrap_or_else(|error| {
+            tracing::warn!(%error, "encodeurs introuvables pour la compression");
+            Vec::new()
+        });
         let mut reported = (0, -1.0);
         let result = compress(
             &request,
@@ -441,6 +449,41 @@ mod tests {
         JobState::Failed {
             error: Localized::new("internal_error"),
         }
+    }
+
+    fn input(path: &Path) -> CompressInput {
+        CompressInput {
+            source: PlanInput {
+                path: path.to_string_lossy().into_owned(),
+                target_bytes: 10_000_000,
+                codec: CompressCodec::H264,
+                all_tracks: false,
+                audio: None,
+                start_secs: 0.0,
+                end_secs: None,
+            },
+            plan: CompressPlan {
+                width: 64,
+                height: 64,
+                fps: 10,
+                video_kbps: 100,
+                audio_kbps: 0,
+                audio_tracks: 0,
+                copy_bytes: None,
+            },
+        }
+    }
+
+    #[test]
+    fn a_batch_with_an_unreadable_file_adds_nothing() {
+        let app = TestApp::new("compress-batch");
+        app.core.compress.lock().expect("queue").worker = true;
+        let video = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/blank.mp4");
+        let batch = vec![input(&video), input(&app.dir.join("deleted.mp4"))];
+        assert!(app.core.compress_add(batch).is_err());
+        assert_eq!(states(&app), []);
+        app.core.compress_add(vec![input(&video)]).expect("added");
+        assert_eq!(states(&app), [(1, "queued")]);
     }
 
     #[test]

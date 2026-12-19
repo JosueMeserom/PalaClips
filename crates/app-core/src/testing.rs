@@ -11,13 +11,36 @@ use crate::hotkeys::{self, Shortcut};
 use crate::i18n::{Language, LanguageSetting};
 use crate::{AppCore, AppEvent, Shell, TrayState};
 
-pub fn scratch(name: &str) -> PathBuf {
+fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir()
         .join("palaclips-app-core-tests")
         .join(format!("{name}-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).expect("scratch");
     dir
+}
+
+#[derive(Debug)]
+pub struct Scratch(PathBuf);
+
+impl Scratch {
+    pub fn new(name: &str) -> Self {
+        Self(scratch(name))
+    }
+}
+
+impl std::ops::Deref for Scratch {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.0).ok();
+    }
 }
 
 pub fn write_clip(path: &Path) {
@@ -147,14 +170,15 @@ impl Shell for FakeShell {
 pub struct TestApp {
     pub core: Arc<AppCore>,
     pub shell: FakeShell,
-    pub dir: PathBuf,
+    pub dir: Scratch,
 }
 
 impl TestApp {
     pub fn new(name: &str) -> Self {
-        let dir = scratch(name);
+        let dir = Scratch::new(name);
         let shell = FakeShell::default();
-        let (core, problem) = AppCore::load(Box::new(shell.clone()), AppPaths::Inside(dir.clone()));
+        let (core, problem) =
+            AppCore::load(Box::new(shell.clone()), AppPaths::Inside(dir.to_path_buf()));
         assert!(problem.is_none());
         core.update(|settings| {
             settings.language = LanguageSetting::Fr;
