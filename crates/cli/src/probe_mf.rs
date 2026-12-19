@@ -52,7 +52,7 @@ pub(crate) fn private_mb() -> f64 {
     let _ = unsafe {
         GetProcessMemoryInfo(GetCurrentProcess(), (&raw mut counters).cast(), counters.cb)
     };
-    counters.PrivateUsage as f64 / 1_048_576.0
+    counters.PrivateUsage as f64 / 1e6
 }
 
 fn uint(value: u32) -> VARIANT {
