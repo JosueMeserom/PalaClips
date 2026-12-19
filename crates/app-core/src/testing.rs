@@ -205,6 +205,19 @@ pub struct TestApp {
     pub dir: Scratch,
 }
 
+impl Drop for TestApp {
+    fn drop(&mut self) {
+        self.core.shutdown();
+        let deadline = Instant::now() + PATIENCE;
+        while Arc::strong_count(&self.core) > 1
+            && !std::thread::panicking()
+            && Instant::now() < deadline
+        {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+}
+
 impl TestApp {
     pub fn new(name: &str) -> Self {
         let dir = Scratch::new(name);
