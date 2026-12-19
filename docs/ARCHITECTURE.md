@@ -343,11 +343,13 @@ l'ouverture, les déplacements et la mémoire.
   Intel gardait plus de 100 Mo de travail en attente pendant les déplacements.
 - Fichier abîmé : un paquet audio illisible devient du silence, une image illisible est passée. Un
   déplacement dans une partie sans image lisible garde l'image affichée. La lecture s'arrête après 120
-  paquets vidéo illisibles de suite, ou si aucune image n'a jamais pu être montrée.
+  paquets vidéo illisibles de suite, ou si la première position demandée n'a aucune image lisible.
 - Sortie audio perdue ou bloquée plus d'une seconde : le lecteur en rouvre une. S'il n'en trouve pas,
-  ou si la nouvelle est perdue en moins de 5 s, il continue sans son, émet `Event::Audible(false)` et
-  réessaie toutes les 3 s pendant la lecture.
-  Changer de sortie perd le son écrit et pas encore entendu, 40 ms au plus.
+  ou si la nouvelle est perdue en moins de 5 s, il continue sans son et émet `Event::Audible(false)`.
+  Il réessaie toutes les 3 s pendant la lecture, sauf après deux blocages de suite : il attend alors que
+  la sortie par défaut change. `Event::Audible(true)` n'arrive qu'une fois le son vraiment sorti.
+  Changer de sortie perd le son écrit et pas encore entendu : le tampon (40 ms demandés) et la latence
+  de la sortie.
 - `Event::Failed` (fichier illisible, écran perdu, fil arrêté) est définitif et n'arrive qu'une fois :
   le son et l'horloge s'arrêtent, l'appelant ouvre un nouveau lecteur.
 
