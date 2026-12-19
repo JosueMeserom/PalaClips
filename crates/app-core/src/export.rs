@@ -83,9 +83,7 @@ impl AppCore {
                 if let Err(error) = &result {
                     tracing::warn!(%error, source = %request.source.display(), "export impossible");
                 }
-                if let Ok(mut exports) = core.exports.lock() {
-                    exports.remove(&id);
-                }
+                core.forget_export(id);
                 if result.is_ok() {
                     core.library_changed(std::slice::from_ref(&request.output));
                 }
@@ -98,8 +96,18 @@ impl AppCore {
                     error: result.err().map(|error| error.localized()),
                 }));
             })
-            .map_err(|_| internal_error())?;
+            .map_err(|error| {
+                tracing::warn!(%error, "export non démarré");
+                self.forget_export(id);
+                internal_error()
+            })?;
         Ok(id)
+    }
+
+    fn forget_export(&self, id: u32) {
+        if let Ok(mut exports) = self.exports.lock() {
+            exports.remove(&id);
+        }
     }
 
     pub fn cancel_export(&self, id: u32) {
@@ -123,4 +131,55 @@ fn unique_path(wanted: &Path) -> PathBuf {
         index += 1;
     }
     path
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::{Scratch, TestApp, write_clip};
+
+    fn input(path: &Path, name: &str) -> ExportInput {
+        ExportInput {
+            path: path.to_string_lossy().into_owned(),
+            name: name.to_owned(),
+            start_secs: 0.0,
+            end_secs: 0.5,
+            precise: false,
+            tracks: vec![0],
+            gains: Vec::new(),
+            mix: false,
+            mix_title: String::new(),
+        }
+    }
+
+    #[test]
+    fn an_export_only_reads_a_clip_of_the_library_and_stays_in_its_folder() {
+        let app = TestApp::new("export-refused");
+        let clip = app.clip("export");
+        let stranger = app.dir.join("stranger.mp4");
+        write_clip(&stranger);
+        app.core.open_library().expect("library");
+        app.shell.clear();
+
+        let refused = app.core.start_export(input(&stranger, "copy"));
+        assert_eq!(refused.expect_err("stranger").code, "clip_unknown");
+        for name in ["", "CON", r"..\..\evil", "../evil", r"C:\evil"] {
+            assert!(
+                app.core.start_export(input(&clip, name)).is_err(),
+                "{name:?}"
+            );
+        }
+        assert!(app.shell.events().is_empty());
+        assert!(app.core.exports.lock().expect("exports").is_empty());
+    }
+
+    #[test]
+    fn an_export_never_takes_the_name_of_an_existing_file() {
+        let dir = Scratch::new("export-name");
+        let wanted = dir.join("a.mp4");
+        assert_eq!(unique_path(&wanted), wanted);
+        std::fs::write(&wanted, b"").expect("first");
+        std::fs::write(dir.join("a_2.mp4"), b"").expect("second");
+        assert_eq!(unique_path(&wanted), dir.join("a_3.mp4"));
+    }
 }

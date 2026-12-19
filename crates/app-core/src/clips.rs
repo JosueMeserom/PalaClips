@@ -189,7 +189,13 @@ impl AppCore {
     pub fn clip_mix(&self, path: &str) -> Result<Option<ClipMix>, Localized> {
         let path = self.known_clip(path)?;
         let stored = self.with_library(|library| library.mix(&path))?;
-        Ok(stored.and_then(|json| serde_json::from_str(&json).ok()))
+        Ok(stored.and_then(|json| {
+            serde_json::from_str(&json)
+                .inspect_err(
+                    |error| tracing::warn!(%error, clip = %path.display(), "mixage enregistré illisible"),
+                )
+                .ok()
+        }))
     }
 
     pub fn set_clip_mix(&self, path: &str, mix: ClipMix) -> Result<(), Localized> {
@@ -276,6 +282,9 @@ impl AppCore {
         cached
             || self
                 .with_library(|library| library.contains(path))
+                .inspect_err(
+                    |error| tracing::warn!(%error, file = %path.display(), "fichier non servi"),
+                )
                 .unwrap_or(false)
     }
 
@@ -324,6 +333,16 @@ mod tests {
         assert_eq!(code(app.core.prepare_player(&outside)), "clip_unknown");
         assert_eq!(code(app.core.copy_clip(&outside)), "clip_unknown");
         assert_eq!(code(app.core.reveal_clip(&outside)), "clip_unknown");
+        assert_eq!(code(app.core.clip_mix(&outside)), "clip_unknown");
+        let mix = ClipMix {
+            tracks: Vec::new(),
+            full_mix_chosen: false,
+        };
+        assert_eq!(code(app.core.set_clip_mix(&outside, mix)), "clip_unknown");
+        assert_eq!(
+            code(app.core.set_clip_favorite(&outside, true)),
+            "clip_unknown"
+        );
         assert!(stranger.exists());
     }
 
