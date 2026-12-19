@@ -1,12 +1,12 @@
 use std::sync::Mutex;
 use std::time::Duration;
 
+use palaclips_app_core::i18n::{self, Language};
 use palaclips_engine::events::{EngineEvent, EngineState, Localized, Severity};
 use serde::Serialize;
 use tauri::Manager;
 use tauri_plugin_updater::{Update, UpdaterExt};
 
-use crate::i18n::{self, Language};
 use crate::{EngineSlot, internal_error};
 
 const CHECK_EVERY: Duration = Duration::from_secs(6 * 60 * 60);

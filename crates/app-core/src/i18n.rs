@@ -43,8 +43,10 @@ pub fn system_language() -> Language {
     }
 }
 
-static FR: LazyLock<Value> = LazyLock::new(|| parse(include_str!("../../src/locales/fr.json")));
-static EN: LazyLock<Value> = LazyLock::new(|| parse(include_str!("../../src/locales/en.json")));
+static FR: LazyLock<Value> =
+    LazyLock::new(|| parse(include_str!("../../../app/src/locales/fr.json")));
+static EN: LazyLock<Value> =
+    LazyLock::new(|| parse(include_str!("../../../app/src/locales/en.json")));
 
 fn parse(text: &str) -> Value {
     serde_json::from_str(text).unwrap_or(Value::Null)

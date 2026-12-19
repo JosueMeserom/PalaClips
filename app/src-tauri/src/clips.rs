@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use palaclips_app_core::i18n;
 use palaclips_engine::events::{EngineEvent, Localized, Severity};
 use palaclips_engine::library::{
     Clip, ClipQuery, Library, TrackCache, TrackFile, copy_file_to_clipboard, move_to_recycle_bin,
@@ -8,7 +9,7 @@ use palaclips_engine::library::{
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager};
 
-use crate::{EngineSlot, i18n, internal_error};
+use crate::{EngineSlot, internal_error};
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct TrackMix {

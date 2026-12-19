@@ -1,3 +1,6 @@
+use palaclips_app_core::hotkeys::{HotkeyAction, Hotkeys};
+use palaclips_app_core::i18n::{self, Language, LanguageSetting};
+use palaclips_app_core::settings::{self, Feedback, Player, Theme};
 use palaclips_engine::EngineConfig;
 use palaclips_engine::calibrate::Calibration;
 use palaclips_engine::capture::{PreviewCapture, TargetInfo, list_targets};
@@ -13,9 +16,6 @@ use tauri::ipc::{Channel, InvokeResponseBody, Response};
 use tauri_plugin_autostart::ManagerExt;
 
 use crate::clips::ClipMix;
-use crate::hotkeys::{HotkeyAction, Hotkeys};
-use crate::i18n::{self, Language, LanguageSetting};
-use crate::settings::{Feedback, Player, Theme};
 use crate::{AppStatus, EngineSlot, internal_error};
 
 #[tauri::command]
@@ -119,7 +119,7 @@ pub async fn set_config(
     patch: serde_json::Value,
 ) -> Result<EngineConfig, Localized> {
     let current = slot.config();
-    let config = crate::settings::patched(&current, patch)
+    let config = settings::patched(&current, patch)
         .map_err(|error| palaclips_engine::EngineError::InvalidConfig(error.to_string()))?;
     if current.video != config.video || current.capture != config.capture {
         let encoders = cached_encoders(&slot)?;

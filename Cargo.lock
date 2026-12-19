@@ -2994,6 +2994,7 @@ dependencies = [
 name = "palaclips-app"
 version = "1.5.2"
 dependencies = [
+ "palaclips-app-core",
  "palaclips-engine",
  "serde",
  "serde_json",
@@ -3008,6 +3009,17 @@ dependencies = [
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
+ "windows",
+]
+
+[[package]]
+name = "palaclips-app-core"
+version = "1.5.2"
+dependencies = [
+ "palaclips-engine",
+ "serde",
+ "serde_json",
+ "tracing",
  "windows",
 ]
 

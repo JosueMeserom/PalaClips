@@ -2,15 +2,16 @@ mod clips;
 mod commands;
 mod compress;
 mod feedback;
-mod hotkeys;
-mod i18n;
-mod settings;
+mod shortcuts;
 mod updates;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
+use palaclips_app_core::hotkeys::{self, HotkeyAction, Hotkeys, Shortcut};
+use palaclips_app_core::i18n::{self, Language, LanguageSetting};
+use palaclips_app_core::settings;
 use palaclips_engine::EngineConfig;
 use palaclips_engine::engine::{Engine, EngineHandle, LevelRate, track_descriptors};
 use palaclips_engine::events::{
@@ -21,10 +22,7 @@ use serde::Serialize;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
-
-use crate::hotkeys::{HotkeyAction, Hotkeys};
-use crate::i18n::Language;
+use tauri_plugin_global_shortcut::ShortcutState;
 
 pub const MAIN_WINDOW: &str = "main";
 pub const ENGINE_EVENT: &str = "engine-event";
@@ -33,7 +31,8 @@ pub const HOTKEYS_EVENT: &str = "hotkeys-changed";
 const MAX_PREVIEWS: usize = 12;
 pub const AUTOSTART_ARG: &str = "--autostart";
 const LOG_FILES: usize = 7;
-const LOG_FILTER: &str = "warn,palaclips_engine=info,palaclips_app_lib=info";
+const LOG_FILTER: &str =
+    "warn,palaclips_engine=info,palaclips_app_core=info,palaclips_app_lib=info";
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ActiveAlert {
@@ -374,7 +373,7 @@ impl EngineSlot {
     fn set_language(
         &self,
         app: &tauri::AppHandle,
-        language: i18n::LanguageSetting,
+        language: LanguageSetting,
     ) -> Result<Language, Localized> {
         let resolved = language.resolve();
         let mut config = self.config();
@@ -438,7 +437,7 @@ impl EngineSlot {
         let mut failed = Vec::new();
         let mut registered = Vec::new();
         for (action, shortcut) in bindings {
-            match app.global_shortcut().register(*shortcut) {
+            match shortcuts::register(app, shortcut) {
                 Ok(()) => registered.push((*action, *shortcut)),
                 Err(error) => {
                     tracing::warn!(%error, keys = %hotkeys::canonical(shortcut), "raccourci indisponible");
@@ -462,7 +461,7 @@ impl EngineSlot {
             .map(|mut shortcuts| std::mem::take(&mut *shortcuts))
             .unwrap_or_default();
         for (_, shortcut) in shortcuts {
-            app.global_shortcut().unregister(shortcut).ok();
+            shortcuts::unregister(app, &shortcut);
         }
     }
 
@@ -735,8 +734,9 @@ pub fn run() {
                 .with_handler(|app, shortcut, event| {
                     if event.state() == ShortcutState::Pressed
                         && let Some(slot) = app.try_state::<EngineSlot>()
+                        && let Some(shortcut) = shortcuts::from_plugin(shortcut)
                     {
-                        slot.run_hotkey(shortcut);
+                        slot.run_hotkey(&shortcut);
                     }
                 })
                 .build(),
