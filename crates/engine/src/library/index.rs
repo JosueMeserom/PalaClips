@@ -331,6 +331,9 @@ impl Library {
 
     pub fn sync(&mut self) -> Result<SyncReport> {
         let mut known = self.known()?;
+        if !known.is_empty() {
+            self.check_root()?;
+        }
         let in_progress = self.in_progress();
         let mut report = SyncReport::default();
         let scan = Scan::of(&self.root)
@@ -346,16 +349,32 @@ impl Library {
                 report.indexed += 1;
             }
         }
-        if !self.root.is_dir() {
-            return Err(EngineError::Library(self.root.display().to_string()));
-        }
-        for path in known.keys().map(Path::new) {
-            if scan.proves_gone(path) {
-                self.forget(path)?;
-                report.removed += 1;
-            }
-        }
+        report.removed = self.forget_missing(known.keys().map(Path::new), &scan)?;
         Ok(report)
+    }
+
+    fn check_root(&self) -> Result<()> {
+        if self.root.is_dir() {
+            return Ok(());
+        }
+        Err(EngineError::Library(format!(
+            "{} : dossier introuvable",
+            self.root.display()
+        )))
+    }
+
+    fn forget_missing<'a>(
+        &self,
+        missing: impl Iterator<Item = &'a Path>,
+        scan: &Scan,
+    ) -> Result<usize> {
+        self.check_root()?;
+        let mut removed = 0;
+        for path in missing.filter(|path| scan.proves_gone(path)) {
+            self.forget(path)?;
+            removed += 1;
+        }
+        Ok(removed)
     }
 
     pub fn apply_changes(&mut self, paths: &[PathBuf]) -> Result<SyncReport> {
@@ -847,6 +866,29 @@ mod tests {
         let all = library.query(&ClipQuery::default()).expect("query");
         assert_eq!(names(&all), ["Jeu_a"]);
         assert!(all[0].favorite);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_clips_folder_moved_away_and_back_keeps_its_favorites() {
+        let dir = scratch("moved-away");
+        let clips = dir.join("clips");
+        let clip = clips.join("Jeu").join("Jeu_a.mp4");
+        write_clip(&clip, 1, 1);
+        let mut library = library(&dir);
+        library.sync().expect("sync");
+        library.set_favorite(&clip, true).expect("favorite");
+
+        let away = dir.join("away");
+        std::fs::rename(&clips, &away).expect("move away");
+        assert!(library.sync().is_err());
+        assert!(!clips.exists());
+        let emptied = library.forget_missing([clip.as_path()].into_iter(), &Scan::default());
+        assert!(emptied.is_err());
+
+        std::fs::rename(&away, &clips).expect("move back");
+        library.sync().expect("sync again");
+        assert!(library.favorite(&clip).expect("favorite"));
         std::fs::remove_dir_all(&dir).ok();
     }
 
