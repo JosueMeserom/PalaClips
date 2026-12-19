@@ -13,6 +13,8 @@ mod probe_exclusion;
 #[cfg(windows)]
 mod probe_gpu;
 #[cfg(windows)]
+mod probe_loopback;
+#[cfg(windows)]
 mod probe_memory;
 #[cfg(windows)]
 mod probe_mf;
@@ -364,6 +366,26 @@ enum Command {
     },
     #[cfg(windows)]
     #[command(
+        about = "Compare l'heure d'un signal dans le loopback avec celle où l'horloge de la sortie le joue"
+    )]
+    ProbeLoopback {
+        #[arg(long, default_value_t = 12)]
+        seconds: u32,
+        #[arg(
+            long,
+            default_value_t = 40,
+            help = "Tampon de rendu demandé, en millisecondes"
+        )]
+        buffer_ms: i64,
+        #[arg(
+            long,
+            default_value_t = 0.0005,
+            help = "Amplitude du signal (0 à 1), inaudible par défaut"
+        )]
+        amplitude: f32,
+    },
+    #[cfg(windows)]
+    #[command(
         about = "Capture en même temps le loopback d'une sortie et « tout sauf ce processus » (process loopback exclusif) pendant que ce processus joue le son de PalaClips"
     )]
     ProbeExclusion {
@@ -681,6 +703,12 @@ fn main() -> Result<()> {
                 migration.kept.len()
             );
         }
+        #[cfg(windows)]
+        Command::ProbeLoopback {
+            seconds,
+            buffer_ms,
+            amplitude,
+        } => probe_loopback::probe_loopback(seconds, buffer_ms, amplitude)?,
         #[cfg(windows)]
         Command::ProbeExclusion {
             seconds,
