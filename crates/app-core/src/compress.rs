@@ -625,6 +625,41 @@ mod tests {
     }
 
     #[test]
+    fn the_chosen_part_and_sound_reach_the_plan_and_the_queue() {
+        let app = TestApp::new("compress-request");
+        app.core.compress.lock().expect("queue").worker = true;
+        let clip = app.video_clip("source");
+        let whole = input(&clip);
+        let length = app
+            .core
+            .compress_plan(&whole.source)
+            .expect("plan")
+            .duration_secs;
+        let mut part = whole.clone();
+        part.source.start_secs = length / 4.0;
+        part.source.end_secs = Some(length / 2.0);
+        part.source.codec = CompressCodec::Av1;
+        part.source.all_tracks = true;
+        part.source.audio = Some(AudioSelection {
+            tracks: vec![0],
+            gains: vec![0.5],
+        });
+        let planned = app.core.compress_plan(&part.source).expect("plan");
+        assert!((planned.duration_secs - length / 4.0).abs() < 1e-9);
+
+        app.core.compress_add(vec![part.clone()]).expect("added");
+        let (_, request, _) = app.core.next_request().expect("request");
+        assert_eq!(request.source, clip);
+        assert_eq!(request.start_secs, part.source.start_secs);
+        assert_eq!(request.end_secs, part.source.end_secs);
+        assert_eq!(request.target_bytes, part.source.target_bytes);
+        assert_eq!(request.codec, part.source.codec);
+        assert!(request.all_tracks);
+        assert_eq!(request.audio, part.source.audio);
+        assert_eq!(request.plan, part.plan);
+    }
+
+    #[test]
     fn trying_again_starts_the_worker() {
         let app = TestApp::new("compress-retry-worker");
         *app.core.encoders_cache() = Some(Vec::new());

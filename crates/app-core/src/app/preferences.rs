@@ -148,7 +148,7 @@ mod tests {
     use super::*;
     use crate::app::AppPaths;
     use crate::hotkeys::HotkeyAction;
-    use crate::testing::{FakeShell, Scratch, TestApp, write_clip};
+    use crate::testing::{FakeShell, Scratch, TestApp, wait_until, write_clip};
 
     #[test]
     fn a_change_is_saved_and_only_announced_when_the_engine_settings_moved() {
@@ -234,6 +234,36 @@ mod tests {
         assert_eq!(refused.code, "settings_read_only");
         assert_eq!(std::fs::read_to_string(&path).expect("read"), newer);
         assert!(shell.events().is_empty());
+    }
+
+    #[test]
+    fn a_change_that_cannot_be_saved_changes_nothing() {
+        let app = TestApp::new("settings-not-saved");
+        let before = app.core.config();
+        let blocked = app.dir.join("settings.json.tmp");
+        std::fs::create_dir(&blocked).expect("block the writing");
+        let refused = app
+            .core
+            .update(|settings| settings.engine.replay.duration_secs += 60)
+            .expect_err("not saved");
+        assert_eq!(refused.code, "settings_not_saved");
+        assert_eq!(app.core.config(), before);
+        assert!(app.shell.events().is_empty());
+    }
+
+    #[test]
+    fn a_recording_cut_by_a_crash_is_handled_at_the_next_start() {
+        const DEAD_PID: u32 = u32::MAX - 1;
+        let app = TestApp::new("interrupted");
+        let cut = app.dir.join("cut.mp4");
+        std::fs::write(&cut, b"").expect("write");
+        let journal = app.dir.join("recordings.json");
+        std::fs::write(&journal, format!("{DEAD_PID}\t{}\n", cut.display())).expect("journal");
+        app.core
+            .update(|settings| settings.engine.replay.arm_on_startup = false)
+            .expect("settings");
+        app.core.start_engine().expect("engine");
+        wait_until(|| !cut.exists() && !journal.exists());
     }
 
     fn library_event(event: &AppEvent) -> bool {

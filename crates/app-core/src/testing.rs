@@ -46,6 +46,14 @@ impl Drop for Scratch {
     }
 }
 
+pub fn wait_until(done: impl Fn() -> bool) {
+    let deadline = Instant::now() + PATIENCE;
+    while !done() {
+        assert!(Instant::now() < deadline, "never happened");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 pub fn write_clip(path: &Path) {
     std::fs::create_dir_all(path.parent().expect("dir")).expect("dir");
     let mut encoder = AacEncoder::open(48_000, 2).expect("aac");
