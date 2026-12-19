@@ -44,7 +44,9 @@ font qu'appeler `AppCore`.
 
 `crates/app-core/src/view/` contient les règles d'affichage sans interface : formats, dates, grille de
 la galerie, vumètres, mixage du lecteur, glisser, brouillons de compression, garde de sortie. L'UI
-React a encore ses propres versions dans `app/src/lib/` ; les deux suivent les mêmes tests.
+React a encore ses propres versions dans `app/src/lib/`. Les tests de logique existent des deux côtés ;
+pour les formats et la galerie, le crate compare ses résultats à `crates/app-core/fixtures/formats.json`,
+relevé sur le code TypeScript : un changement de `format.ts` ou `gallery.ts` est à reporter à la main.
 
 Modules du moteur (`crates/engine/src/`) :
 
