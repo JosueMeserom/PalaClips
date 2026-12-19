@@ -5,6 +5,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ## [Non publié]
 
+### Corrigé
+- Compression de plusieurs fichiers : si l'un d'eux est illisible, aucun n'entre dans la file. Avant,
+  ceux placés avant lui y restaient sans démarrer, et un nouvel essai les ajoutait une deuxième fois.
+
 ## [1.5.2] - 2026-12-18
 
 ### Corrigé
