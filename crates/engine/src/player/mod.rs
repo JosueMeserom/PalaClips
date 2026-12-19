@@ -1,3 +1,4 @@
+mod backlog;
 mod control;
 mod decoder;
 mod feed;

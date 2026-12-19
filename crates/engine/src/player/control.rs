@@ -13,7 +13,7 @@ use super::sound::Outputs;
 use super::state::{Event, Shared, State};
 use super::{feed, picture, sound};
 use crate::clock::Hns;
-use crate::encode::create_device;
+use crate::encode::create_playback_device;
 use crate::error::{EngineError, Result};
 
 pub struct Player {
@@ -37,7 +37,7 @@ impl Player {
     ) -> Result<Self> {
         let window = window.0 as isize;
         let stage = move || {
-            let device = create_device()?;
+            let device = create_playback_device()?;
             Ok(Stage {
                 hardware: has_video_processor(&device),
                 screen: Box::new(WindowScreen::new(&device, HWND(window as *mut _))?),

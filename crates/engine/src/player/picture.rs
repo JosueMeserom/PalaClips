@@ -3,8 +3,10 @@ use std::time::Duration;
 use parking_lot::MutexGuard;
 use rsmpeg::avcodec::AVPacket;
 use rsmpeg::avutil::AVFrame;
+use rsmpeg::ffi;
 use windows::Win32::Graphics::Direct3D11::ID3D11Device;
 
+use super::backlog::Backlog;
 use super::decoder::VideoDecoder;
 use super::images::Images;
 use super::painter::Painter;
@@ -12,6 +14,7 @@ use super::reader::VideoStream;
 use super::screen::Screen;
 use super::state::{Event, Shared, State};
 use crate::clock::Hns;
+use crate::encode::frame_texture;
 use crate::error::{EngineError, Result};
 
 const LONGEST_NAP: Duration = Duration::from_millis(5);
@@ -69,6 +72,7 @@ struct Projector<'a> {
     stage: Stage,
     decoder: VideoDecoder,
     painter: Painter,
+    backlog: Backlog,
     images: Images<AVFrame>,
     generation: u64,
 }
@@ -101,6 +105,7 @@ fn project(shared: &Shared, stage: impl FnOnce() -> Result<Stage>) -> Result<()>
         shared,
         decoder: VideoDecoder::open(&video, stage.hardware.then_some(&stage.device))?,
         painter: Painter::new(&stage.device)?,
+        backlog: Backlog::new(&stage.device)?,
         stage,
         images: Images::default(),
         generation: 0,
@@ -117,9 +122,9 @@ fn project(shared: &Shared, stage: impl FnOnce() -> Result<Stage>) -> Result<()>
             Step::Show => projector.show()?,
             Step::Decode(packet) => {
                 shared.notify();
-                projector.decode(&packet);
+                projector.decode(&packet)?;
             }
-            Step::Drain => projector.drain(),
+            Step::Drain => projector.drain()?,
             Step::Nap(time) => std::thread::sleep(time),
             Step::Idle => {}
         }
@@ -136,16 +141,17 @@ impl Projector<'_> {
         }
     }
 
-    fn decode(&mut self, packet: &AVPacket) {
+    fn decode(&mut self, packet: &AVPacket) -> Result<()> {
         match self.decoder.decode(Some(packet)) {
-            Ok(frames) => self.keep(frames),
+            Ok(frames) => self.keep(frames)?,
             Err(error) => tracing::warn!(%error, "image illisible, passée"),
         }
+        Ok(())
     }
 
-    fn drain(&mut self) {
+    fn drain(&mut self) -> Result<()> {
         match self.decoder.decode(None) {
-            Ok(frames) => self.keep(frames),
+            Ok(frames) => self.keep(frames)?,
             Err(error) => tracing::warn!(%error, "dernières images illisibles"),
         }
         self.images.end();
@@ -155,12 +161,19 @@ impl Projector<'_> {
                 "aucune image lisible dans la vidéo".into(),
             )));
         }
+        Ok(())
     }
 
-    fn keep(&mut self, frames: Vec<AVFrame>) {
+    fn keep(&mut self, frames: Vec<AVFrame>) -> Result<()> {
         for frame in frames {
+            if frame.format == ffi::AV_PIX_FMT_D3D11
+                && let Some((texture, slice)) = frame_texture(&frame)
+            {
+                self.backlog.hold(texture, slice)?;
+            }
             self.images.push(self.decoder.at(&frame), frame);
         }
+        Ok(())
     }
 
     fn show(&mut self) -> Result<()> {

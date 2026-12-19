@@ -20,7 +20,7 @@ use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 pub use audio::AacEncoder;
 pub use convert::{GpuConverter, Size, fit_rect, output_size};
 pub use d3d11::{create_device, frame_texture, render_texture, staging_texture};
-pub(crate) use d3d11::{gpu_error, hw_device_context};
+pub(crate) use d3d11::{create_playback_device, gpu_error, hw_device_context};
 pub use hdr::{HdrToSdr, blob_bytes, compile_shader};
 pub use log::route_ffmpeg_logs;
 #[cfg(test)]
