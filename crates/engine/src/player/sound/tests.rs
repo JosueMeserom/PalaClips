@@ -402,3 +402,21 @@ fn a_long_pause_is_not_a_stuck_output() {
     steps(&mut booth, 1);
     assert_eq!(log.borrow().opened, 1);
 }
+
+#[test]
+fn another_output_gets_its_own_second_chance() {
+    let (shared, _events) = playing(&[(1.0, numbered())]);
+    let log = Rc::new(RefCell::new(Log::default()));
+    let mut outputs = Tapes(log.clone());
+    let mut booth = Booth::new(&shared, &mut outputs);
+    steps(&mut booth, 1 + 3);
+    log.borrow_mut().stuck = true;
+    stall(&mut booth);
+    stall(&mut booth);
+    assert!(booth.retry_at.is_none());
+    log.borrow_mut().changed = true;
+    steps(&mut booth, 1);
+    stall(&mut booth);
+    assert!(!booth.silent);
+    assert_eq!(log.borrow().opened, 4);
+}

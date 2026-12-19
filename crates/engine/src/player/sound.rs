@@ -236,7 +236,11 @@ impl<'a> Booth<'a> {
     }
 
     fn better_output_expected(&mut self) -> bool {
-        self.outputs.changed() || self.retry_at.is_some_and(|at| at <= Instant::now())
+        if self.outputs.changed() {
+            self.last_loss = None;
+            return true;
+        }
+        self.retry_at.is_some_and(|at| at <= Instant::now())
     }
 
     fn replace_lost_output(&mut self) {
