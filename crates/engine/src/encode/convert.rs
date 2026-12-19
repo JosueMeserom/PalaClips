@@ -14,7 +14,8 @@ use windows::Win32::Graphics::Direct3D11::{
 };
 use windows::Win32::Graphics::Dxgi::Common::{
     DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709, DXGI_COLOR_SPACE_TYPE,
-    DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P709, DXGI_RATIONAL,
+    DXGI_COLOR_SPACE_YCBCR_FULL_G22_LEFT_P709, DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P709,
+    DXGI_RATIONAL,
 };
 use windows::core::Interface;
 
@@ -89,11 +90,19 @@ impl GpuConverter {
         Self::between(device, (input, output), fps, spaces)
     }
 
-    pub fn to_screen(device: &ID3D11Device, input: Size, output: Size, fps: u32) -> Result<Self> {
-        let spaces = (
-            DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P709,
-            DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709,
-        );
+    pub fn to_screen(
+        device: &ID3D11Device,
+        input: Size,
+        output: Size,
+        fps: u32,
+        full_range: bool,
+    ) -> Result<Self> {
+        let from = if full_range {
+            DXGI_COLOR_SPACE_YCBCR_FULL_G22_LEFT_P709
+        } else {
+            DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P709
+        };
+        let spaces = (from, DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709);
         Self::between(device, (input, output), fps, spaces)
     }
 

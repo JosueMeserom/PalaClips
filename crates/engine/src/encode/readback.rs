@@ -128,7 +128,7 @@ impl SystemConverter {
                 let letterbox = letterbox(input, output);
                 let size = letterbox.map_or(output, |(_, _, size)| size);
                 let mut scaler = scaler(input, ffi::AV_PIX_FMT_BGRA, size, format)?;
-                bt709_limited_from_full_rgb(&mut scaler);
+                set_bt709_ranges(&mut scaler, true, false);
                 (scaler, letterbox)
             }
         };
@@ -260,7 +260,7 @@ fn video_processor_readback(
     })
 }
 
-fn scaler(
+pub(crate) fn scaler(
     input: Size,
     input_format: ffi::AVPixelFormat,
     output: Size,
@@ -281,11 +281,20 @@ fn scaler(
     .ok_or_else(|| EngineError::Encoder("conversion d'image par le processeur impossible".into()))
 }
 
-fn bt709_limited_from_full_rgb(scaler: &mut SwsContext) {
+pub(crate) fn set_bt709_ranges(scaler: &mut SwsContext, full_input: bool, full_output: bool) {
     // SAFETY: the context is valid; sws_getCoefficients returns a static table.
     unsafe {
         let bt709 = ffi::sws_getCoefficients(ffi::SWS_CS_ITU709 as i32);
-        ffi::sws_setColorspaceDetails(scaler.as_mut_ptr(), bt709, 1, bt709, 0, 0, 1 << 16, 1 << 16);
+        ffi::sws_setColorspaceDetails(
+            scaler.as_mut_ptr(),
+            bt709,
+            i32::from(full_input),
+            bt709,
+            i32::from(full_output),
+            0,
+            1 << 16,
+            1 << 16,
+        );
     }
 }
 
