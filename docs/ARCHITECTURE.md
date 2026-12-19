@@ -330,6 +330,9 @@ l'ouverture, les déplacements et la mémoire.
   ce qui date de la précédente.
 - Horloge : l'échantillon entendu (`IAudioClock`), prolongé par QPC entre deux relevés et borné à ce
   qui a été écrit. Sans sortie audio, une sortie muette cadencée par QPC la remplace.
+- Synchro : `scripts/player-sync.ps1` la mesure avec des flashs et des bips. Le loopback peut dater le
+  son plus tard que l'horloge de la sortie (42 ms sur un Realtek, `palaclips-cli probe-loopback`) ; le
+  script donne donc l'écart selon les deux.
 - Déplacement exact : lecture depuis l'image clé précédente, images décodées sans être montrées jusqu'à
   la position demandée. Le son ne part qu'une fois l'image affichée (`Event::Shown`).
 - Un gain par piste, avec une rampe courte. Coupure et solo sont des règles d'affichage (`view::mix`
@@ -342,7 +345,8 @@ l'ouverture, les déplacements et la mémoire.
   déplacement dans une partie sans image lisible garde l'image affichée. La lecture s'arrête après 120
   paquets vidéo illisibles de suite, ou si aucune image n'a jamais pu être montrée.
 - Sortie audio perdue ou bloquée plus d'une seconde : le lecteur en rouvre une. S'il n'en trouve pas,
-  ou si la nouvelle est perdue en moins de 5 s, il continue sans son, émet `Event::Audible(false)` et réessaie toutes les 3 s pendant la lecture.
+  ou si la nouvelle est perdue en moins de 5 s, il continue sans son, émet `Event::Audible(false)` et
+  réessaie toutes les 3 s pendant la lecture.
   Changer de sortie perd le son écrit et pas encore entendu, 40 ms au plus.
 - `Event::Failed` (fichier illisible, écran perdu, fil arrêté) est définitif et n'arrive qu'une fois :
   le son et l'horloge s'arrêtent, l'appelant ouvre un nouveau lecteur.
