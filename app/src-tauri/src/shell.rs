@@ -87,36 +87,68 @@ impl Shell for TauriShell {
 #[cfg(test)]
 mod tests {
     use palaclips_app_core::clips::LibraryChange;
+    use palaclips_app_core::compress::{CompressJob, JobState};
     use palaclips_app_core::export::{ExportFinished, ExportProgress};
     use palaclips_engine::events::{EngineEvent, EngineState};
+    use palaclips_engine::library::{CompressCodec, CompressPlan};
 
     use super::*;
 
     #[test]
     fn the_interface_listens_to_every_event_by_its_name() {
         let listened = include_str!("../../src/lib/ipc.ts");
-        for event in [
-            AppEvent::Engine(EngineEvent::StateChanged {
-                state: EngineState::Idle,
-            }),
-            AppEvent::ConfigChanged(Box::default()),
-            AppEvent::HotkeysChanged,
-            AppEvent::LibraryChanged(LibraryChange {
-                removed: Vec::new(),
-            }),
-            AppEvent::ExportProgress(ExportProgress {
-                id: 1,
-                progress: 0.5,
-            }),
-            AppEvent::ExportFinished(ExportFinished {
-                id: 1,
-                path: None,
-                error: None,
-            }),
+        for (event, expected) in [
+            (
+                AppEvent::Engine(EngineEvent::StateChanged {
+                    state: EngineState::Idle,
+                }),
+                "engine-event",
+            ),
+            (AppEvent::ConfigChanged(Box::default()), "config-changed"),
+            (AppEvent::HotkeysChanged, "hotkeys-changed"),
+            (
+                AppEvent::LibraryChanged(LibraryChange {
+                    removed: Vec::new(),
+                }),
+                "library-changed",
+            ),
+            (
+                AppEvent::CompressChanged(CompressJob {
+                    id: 1,
+                    source: String::new(),
+                    target_bytes: 0,
+                    codec: CompressCodec::H264,
+                    plan: CompressPlan {
+                        width: 0,
+                        height: 0,
+                        fps: 0,
+                        video_kbps: 0,
+                        audio_kbps: 0,
+                        audio_tracks: 0,
+                        copy_bytes: None,
+                    },
+                    state: JobState::Queued,
+                }),
+                "compress-changed",
+            ),
+            (
+                AppEvent::ExportProgress(ExportProgress {
+                    id: 1,
+                    progress: 0.5,
+                }),
+                "export-progress",
+            ),
+            (
+                AppEvent::ExportFinished(ExportFinished {
+                    id: 1,
+                    path: None,
+                    error: None,
+                }),
+                "export-finished",
+            ),
         ] {
-            let name = event_name(&event);
-            assert!(listened.contains(&format!("\"{name}\"")), "{name}");
+            assert_eq!(event_name(&event), expected);
+            assert!(listened.contains(&format!("\"{expected}\"")), "{expected}");
         }
-        assert!(listened.contains("\"compress-changed\""));
     }
 }

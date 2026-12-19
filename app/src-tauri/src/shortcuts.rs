@@ -16,8 +16,10 @@ pub fn register(app: &tauri::AppHandle, shortcut: &Shortcut) -> Result<(), Error
 }
 
 pub fn unregister(app: &tauri::AppHandle, shortcut: &Shortcut) {
-    if let Some(shortcut) = to_plugin(shortcut) {
-        app.global_shortcut().unregister(shortcut).ok();
+    if let Some(shortcut) = to_plugin(shortcut)
+        && let Err(error) = app.global_shortcut().unregister(shortcut)
+    {
+        tracing::warn!(%error, %shortcut, "raccourci non libéré");
     }
 }
 
