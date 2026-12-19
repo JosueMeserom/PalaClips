@@ -510,6 +510,7 @@
     "encoder_failed": "l'encodeur vidéo a échoué : {detail}",
     "mux_failed": "écriture du fichier vidéo impossible : {detail}",
     "audio_failed": "la capture audio a échoué : {detail}",
+    "playback_failed": "lecture du clip impossible : {detail}",
     "track_stopped": "la capture audio a échoué : la piste « {track} » s'est arrêtée",
     "captured_window_closed": "la source de capture n'est plus disponible : la fenêtre capturée a été fermée",
     "video_capture_stopped": "la source de capture n'est plus disponible : la capture vidéo s'est arrêtée",

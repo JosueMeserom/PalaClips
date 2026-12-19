@@ -13,4 +13,4 @@ mod state;
 mod voices;
 
 pub use control::Player;
-pub use state::Event;
+pub use state::{Event, Stats};

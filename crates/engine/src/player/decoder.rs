@@ -1,15 +1,15 @@
 use std::ffi::c_int;
 
-use rsmpeg::avcodec::{AVCodec, AVCodecContext, AVPacket};
+use rsmpeg::avcodec::{AVCodecContext, AVPacket};
 use rsmpeg::avutil::AVFrame;
 use rsmpeg::ffi;
 use windows::Win32::Graphics::Direct3D11::ID3D11Device;
 
 use super::images::AHEAD;
 use super::reader::VideoStream;
-use crate::decode::{frames, seconds};
+use crate::decode::{ffmpeg_error, frames, seconds, unopened_decoder};
 use crate::encode::hw_device_context;
-use crate::error::{EngineError, Result};
+use crate::error::Result;
 
 const SOFTWARE_THREADS: usize = 8;
 const KEPT_IMAGES: c_int = AHEAD as c_int + 4;
@@ -76,75 +76,47 @@ impl VideoDecoder {
     }
 }
 
-unsafe extern "C" fn prefer_d3d11(
+unsafe extern "C" fn only_d3d11(
     _context: *mut ffi::AVCodecContext,
     formats: *const ffi::AVPixelFormat,
 ) -> ffi::AVPixelFormat {
-    let mut software = ffi::AV_PIX_FMT_NONE;
     let mut next = formats;
-    // SAFETY: FFmpeg passes a list that ends with AV_PIX_FMT_NONE and valid format values.
+    // SAFETY: FFmpeg passes a list that ends with AV_PIX_FMT_NONE.
     unsafe {
-        while *next != ffi::AV_PIX_FMT_NONE {
-            if *next == ffi::AV_PIX_FMT_D3D11 {
-                return *next;
-            }
-            let description = ffi::av_pix_fmt_desc_get(*next);
-            let on_gpu = !description.is_null()
-                && (*description).flags & u64::from(ffi::AV_PIX_FMT_FLAG_HWACCEL) != 0;
-            if software == ffi::AV_PIX_FMT_NONE && !on_gpu {
-                software = *next;
-            }
+        while *next != ffi::AV_PIX_FMT_NONE && *next != ffi::AV_PIX_FMT_D3D11 {
             next = next.add(1);
         }
+        *next
     }
-    software
-}
-
-fn context_for(stream: &VideoStream, hardware: bool) -> Result<AVCodecContext> {
-    let id = stream.parameters.codec_id;
-    let native_av1 = (hardware && id == ffi::AV_CODEC_ID_AV1)
-        .then(|| AVCodec::find_decoder_by_name(c"av1"))
-        .flatten();
-    let codec = native_av1
-        .or_else(|| AVCodec::find_decoder(id))
-        .ok_or_else(|| EngineError::Mux("décodeur absent".into()))?;
-    let mut context = AVCodecContext::new(&codec);
-    context
-        .apply_codecpar(&stream.parameters)
-        .map_err(failure)?;
-    context.set_pkt_timebase(stream.time_base);
-    Ok(context)
 }
 
 fn hardware_context(stream: &VideoStream, device: &ID3D11Device) -> Result<AVCodecContext> {
-    let mut context = context_for(stream, true)?;
+    let native = (stream.parameters.codec_id == ffi::AV_CODEC_ID_AV1).then_some(c"av1");
+    let mut context = unopened_decoder(&stream.parameters, stream.time_base, native)?;
     context.set_hw_device_ctx(hw_device_context(device)?);
-    context.set_get_format(Some(prefer_d3d11));
+    context.set_get_format(Some(only_d3d11));
     // SAFETY: the context is not open yet, its pool of surfaces may still be enlarged.
     unsafe { (*context.as_mut_ptr()).extra_hw_frames = KEPT_IMAGES };
-    context.open(None).map_err(failure)?;
+    context.open(None).map_err(ffmpeg_error)?;
     Ok(context)
 }
 
 fn software_context(stream: &VideoStream) -> Result<AVCodecContext> {
-    let mut context = context_for(stream, false)?;
+    let mut context = unopened_decoder(&stream.parameters, stream.time_base, None)?;
     let threads = std::thread::available_parallelism()
         .map_or(1, usize::from)
         .min(SOFTWARE_THREADS);
     // SAFETY: the context is not open yet, its thread count may still be set.
     unsafe { (*context.as_mut_ptr()).thread_count = threads as c_int };
-    context.open(None).map_err(failure)?;
+    context.open(None).map_err(ffmpeg_error)?;
     Ok(context)
-}
-
-fn failure(error: rsmpeg::error::RsmpegError) -> EngineError {
-    EngineError::Mux(error.to_string())
 }
 
 #[cfg(test)]
 mod tests {
     use std::ffi::CStr;
 
+    use rsmpeg::avcodec::AVCodec;
     use rsmpeg::avutil::ra;
 
     use super::*;
@@ -220,5 +192,19 @@ mod tests {
             instants(&mut decoder, &packets),
             (0..IMAGES).collect::<Vec<_>>()
         );
+    }
+
+    #[test]
+    fn a_card_that_cannot_decode_leaves_every_image_to_the_processor() {
+        let device = crate::encode::warp_device();
+        for encoder in [c"libopenh264", c"libkvazaar", c"libsvtav1"] {
+            let (stream, packets) = encoded(encoder);
+            let mut decoder = VideoDecoder::open(&stream, Some(&device)).expect("decoder");
+            assert_eq!(
+                instants(&mut decoder, &packets),
+                (0..IMAGES).collect::<Vec<_>>(),
+                "{encoder:?}"
+            );
+        }
     }
 }

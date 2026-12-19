@@ -33,15 +33,17 @@ impl<T> Images<T> {
         !self.ended && self.queue.len() < AHEAD
     }
 
-    pub fn advance(&mut self, now: f64) {
+    pub fn advance(&mut self, now: f64) -> u64 {
+        let mut skipped = 0;
         while self
             .queue
             .get(1)
             .is_some_and(|(at, _)| *at <= now + ROUNDING_SECS)
         {
             self.queue.pop_front();
-            self.shown = false;
+            skipped += u64::from(!std::mem::take(&mut self.shown));
         }
+        skipped
     }
 
     pub fn is_empty(&self) -> bool {

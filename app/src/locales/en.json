@@ -510,6 +510,7 @@
     "encoder_failed": "the video encoder failed: {detail}",
     "mux_failed": "can't write the video file: {detail}",
     "audio_failed": "audio capture failed: {detail}",
+    "playback_failed": "can't play the clip: {detail}",
     "track_stopped": "audio capture failed: the “{track}” track stopped",
     "captured_window_closed": "the capture source is gone: the captured window was closed",
     "video_capture_stopped": "the capture source is gone: video capture stopped",

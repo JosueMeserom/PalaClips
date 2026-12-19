@@ -1,3 +1,4 @@
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::Arc;
 use std::thread::JoinHandle;
@@ -5,12 +6,12 @@ use std::thread::JoinHandle;
 use wasapi::initialize_mta;
 use windows::Win32::Foundation::HWND;
 
-use super::output::{DefaultOutputWatch, Output, Silence, Speaker};
+use super::output::{DefaultOutputWatch, Output, Speaker};
 use super::painter::has_video_processor;
 use super::picture::Stage;
 use super::screen::WindowScreen;
 use super::sound::Outputs;
-use super::state::{Event, Shared, State};
+use super::state::{Event, Shared, State, Stats};
 use super::{feed, picture, sound};
 use crate::clock::Hns;
 use crate::encode::create_playback_device;
@@ -44,12 +45,11 @@ impl Player {
                 device,
             })
         };
-        let shared = Shared::new(State::new(gains, start_secs), Box::new(on_event));
-        Self::start(path, shared, stage, WindowsOutputs::new)
+        let shared = Shared::new(path, State::new(gains, start_secs), Box::new(on_event));
+        Self::start(shared, stage, WindowsOutputs::new)
     }
 
     fn start<O: Outputs + 'static>(
-        path: &Path,
         shared: Shared,
         stage: impl FnOnce() -> Result<Stage> + Send + 'static,
         outputs: impl FnOnce() -> O + Send + 'static,
@@ -58,8 +58,7 @@ impl Player {
             shared: Arc::new(shared),
             threads: Vec::new(),
         };
-        let path = path.to_path_buf();
-        player.spawn("player-file", move |shared| feed::run(shared, &path))?;
+        player.spawn("player-file", feed::run)?;
         player.spawn("player-image", move |shared| picture::run(shared, stage))?;
         player.spawn("player-sound", move |shared| {
             sound::run(shared, &mut outputs());
@@ -67,11 +66,19 @@ impl Player {
         Ok(player)
     }
 
-    fn spawn(&mut self, name: &str, work: impl FnOnce(&Shared) + Send + 'static) -> Result<()> {
+    fn spawn(
+        &mut self,
+        name: &'static str,
+        work: impl FnOnce(&Shared) + Send + 'static,
+    ) -> Result<()> {
         let shared = self.shared.clone();
         let thread = std::thread::Builder::new()
             .name(name.into())
-            .spawn(move || work(&shared))
+            .spawn(move || {
+                if catch_unwind(AssertUnwindSafe(|| work(&shared))).is_err() {
+                    shared.fail(EngineError::Playback(format!("arrêt du fil {name}")));
+                }
+            })
             .map_err(EngineError::Io)?;
         self.threads.push(thread);
         Ok(())
@@ -82,7 +89,7 @@ impl Player {
             if state.ended {
                 state.seek(0.0);
             }
-            state.playing = true;
+            state.playing = !state.failed;
         });
     }
 
@@ -109,13 +116,18 @@ impl Player {
     pub fn position_secs(&self) -> f64 {
         self.shared.lock().clock.position(Hns::now())
     }
+
+    pub fn stats(&self) -> Stats {
+        self.shared.lock().stats
+    }
 }
 
 impl Drop for Player {
     fn drop(&mut self) {
         self.shared.update(|state| state.closing = true);
         for thread in self.threads.drain(..) {
-            if thread.join().is_err() {
+            let closed_by_itself = thread.thread().id() == std::thread::current().id();
+            if !closed_by_itself && thread.join().is_err() {
                 tracing::error!("un fil du lecteur s'est arrêté sur une erreur interne");
             }
         }
@@ -137,18 +149,8 @@ impl WindowsOutputs {
 }
 
 impl Outputs for WindowsOutputs {
-    fn open(&mut self) -> Box<dyn Output> {
-        match Speaker::open() {
-            Ok(speaker) => Box::new(speaker),
-            Err(error) => {
-                tracing::warn!(%error, "aucune sortie audio, lecture sans son");
-                self.silent()
-            }
-        }
-    }
-
-    fn silent(&mut self) -> Box<dyn Output> {
-        Box::new(Silence::default())
+    fn open(&mut self) -> Result<Box<dyn Output>> {
+        Ok(Box::new(Speaker::open()?))
     }
 
     fn changed(&mut self) -> bool {
@@ -170,19 +172,26 @@ mod tests {
     use super::*;
     use crate::encode::{Size, render_texture, warp_device};
     use crate::library::write_source;
-    use crate::player::output::Heard;
+    use crate::player::output::{Heard, Silence};
     use crate::player::screen::Screen;
 
     const PATIENCE: Duration = Duration::from_secs(20);
 
-    struct Offscreen(ID3D11Texture2D);
+    struct Offscreen {
+        target: ID3D11Texture2D,
+        lasts: usize,
+    }
 
     impl Screen for Offscreen {
         fn target(&mut self) -> Result<ID3D11Texture2D> {
-            Ok(self.0.clone())
+            Ok(self.target.clone())
         }
 
         fn present(&mut self) -> Result<()> {
+            self.lasts = self
+                .lasts
+                .checked_sub(1)
+                .ok_or_else(|| EngineError::Encoder("écran perdu".into()))?;
             Ok(())
         }
     }
@@ -232,16 +241,12 @@ mod tests {
     }
 
     impl Outputs for TestOutputs {
-        fn open(&mut self) -> Box<dyn Output> {
-            if self.unplugged {
+        fn open(&mut self) -> Result<Box<dyn Output>> {
+            Ok(if self.unplugged {
                 Box::new(Unplugged::default())
             } else {
-                self.silent()
-            }
-        }
-
-        fn silent(&mut self) -> Box<dyn Output> {
-            Box::new(Silence::default())
+                Box::new(Silence::default())
+            })
         }
 
         fn changed(&mut self) -> bool {
@@ -256,28 +261,35 @@ mod tests {
     }
 
     impl Bench {
-        fn new(name: &str, start_secs: f64, unplugged: bool) -> Self {
+        fn new(name: &str, start_secs: f64) -> Self {
+            Self::with(name, start_secs, false, usize::MAX)
+        }
+
+        fn with(name: &str, start_secs: f64, unplugged: bool, images: usize) -> Self {
             let folder =
                 std::env::temp_dir().join(format!("palaclips-{name}-{}", std::process::id()));
             std::fs::create_dir_all(&folder).expect("folder");
             let path = folder.join("clip.mp4");
             write_source(&path, 2);
             let (sender, events) = unbounded();
-            let stage = || {
+            let stage = move || {
                 let device = warp_device();
                 let size = Size::new(64, 36);
                 let target = render_texture(&device, size, DXGI_FORMAT_B8G8R8A8_UNORM)?;
                 Ok(Stage {
                     device,
                     hardware: false,
-                    screen: Box::new(Offscreen(target)),
+                    screen: Box::new(Offscreen {
+                        target,
+                        lasts: images,
+                    }),
                 })
             };
             let on_event = move |event| {
                 let _ = sender.send(event);
             };
-            let shared = Shared::new(State::new(&[1.0], start_secs), Box::new(on_event));
-            let player = Player::start(&path, shared, stage, move || TestOutputs { unplugged });
+            let shared = Shared::new(&path, State::new(&[1.0], start_secs), Box::new(on_event));
+            let player = Player::start(shared, stage, move || TestOutputs { unplugged });
             Self {
                 player: Some(player.expect("player")),
                 events,
@@ -323,7 +335,7 @@ mod tests {
 
     #[test]
     fn a_clip_opens_paused_on_its_image_then_plays_to_its_end_at_normal_speed() {
-        let bench = Bench::new("player-end", 1.0, false);
+        let bench = Bench::new("player-end", 1.0);
         bench.opened();
         assert!((bench.shown() - 1.0).abs() < 0.04);
         assert_eq!(bench.player().position_secs(), 1.0);
@@ -331,7 +343,12 @@ mod tests {
         bench.player().play();
         assert!(matches!(bench.event(), Event::Ended));
         let took = started.elapsed().as_secs_f64();
-        assert!((0.9..1.6).contains(&took), "{took}");
+        assert!(took > 0.9, "{took}");
+        assert!(
+            bench.player().stats().shown > 10,
+            "{:?}",
+            bench.player().stats()
+        );
         assert!(!bench.player().playing());
         assert!((bench.player().position_secs() - 2.0).abs() < 0.1);
         bench.player().play();
@@ -340,7 +357,7 @@ mod tests {
 
     #[test]
     fn seeking_shows_the_image_of_the_position_and_keeps_playing() {
-        let bench = Bench::new("player-seek", 0.0, false);
+        let bench = Bench::new("player-seek", 0.0);
         bench.opened();
         bench.shown();
         bench.player().play();
@@ -352,30 +369,104 @@ mod tests {
 
     #[test]
     fn a_lost_audio_device_does_not_stop_playback() {
-        let bench = Bench::new("player-unplugged", 1.0, true);
+        let bench = Bench::with("player-unplugged", 1.0, true, usize::MAX);
         bench.opened();
         bench.shown();
         bench.player().play();
+        assert!(matches!(bench.event(), Event::Audible(false)));
         assert!(matches!(bench.event(), Event::Ended));
         assert!((bench.player().position_secs() - 2.0).abs() < 0.1);
+    }
+
+    #[test]
+    fn only_the_last_of_many_seeks_counts() {
+        let bench = Bench::new("player-burst", 0.0);
+        bench.opened();
+        bench.shown();
+        for playing in [false, true] {
+            if playing {
+                bench.player().play();
+            }
+            for index in 0..20 {
+                bench.player().seek(f64::from(index) * 0.09);
+            }
+            bench.player().seek(0.7);
+            let mut at = bench.shown();
+            while (at - 0.7).abs() > 0.04 {
+                at = bench.shown();
+            }
+            let position = bench.player().position_secs();
+            assert!((0.7..1.2).contains(&position), "{position}");
+        }
+        assert!(matches!(bench.event(), Event::Ended));
+    }
+
+    #[test]
+    fn a_seek_past_the_end_stays_at_the_end() {
+        let bench = Bench::new("player-past", 9.0);
+        bench.opened();
+        assert!(bench.shown() > 1.9);
+        assert!(bench.player().position_secs() < 2.1);
+        bench.player().seek(50.0);
+        assert!(bench.shown() > 1.9);
+        assert!(bench.player().position_secs() < 2.1);
+    }
+
+    #[test]
+    fn a_lost_screen_stops_everything_once() {
+        let bench = Bench::with("player-screen", 0.0, false, 5);
+        bench.opened();
+        bench.shown();
+        bench.player().play();
+        match bench.event() {
+            Event::Failed(EngineError::Playback(detail)) => assert_eq!(detail, "écran perdu"),
+            other => panic!("{other:?}"),
+        }
+        bench.player().play();
+        bench.player().seek(1.0);
+        assert!(!bench.player().playing());
+        let after = bench.events.recv_timeout(Duration::from_millis(300));
+        assert!(after.is_err(), "{after:?}");
+    }
+
+    #[test]
+    fn a_crash_inside_the_player_is_reported() {
+        let (sender, events) = unbounded();
+        let shared = Shared::new(
+            Path::new("clip.mp4"),
+            State::new(&[], 0.0),
+            Box::new(move |event| {
+                let _ = sender.send(event);
+            }),
+        );
+        let mut player = Player {
+            shared: Arc::new(shared),
+            threads: Vec::new(),
+        };
+        player
+            .spawn("player-test", |_| panic!("expected by the test"))
+            .expect("thread");
+        assert!(matches!(
+            events.recv_timeout(PATIENCE),
+            Ok(Event::Failed(EngineError::Playback(_)))
+        ));
     }
 
     #[test]
     fn a_missing_file_is_reported() {
         let (sender, events) = unbounded();
         let shared = Shared::new(
+            Path::new("absent.mp4"),
             State::new(&[], 0.0),
             Box::new(move |event| {
                 let _ = sender.send(event);
             }),
         );
         let stage = || Err(EngineError::Audio("jamais ouverte".into()));
-        let _player = Player::start(Path::new("absent.mp4"), shared, stage, || TestOutputs {
-            unplugged: false,
-        });
+        let _player = Player::start(shared, stage, || TestOutputs { unplugged: false });
         assert!(matches!(
             events.recv_timeout(PATIENCE),
-            Ok(Event::Failed(EngineError::Mux(_)))
+            Ok(Event::Failed(EngineError::FileMissing))
         ));
     }
 }

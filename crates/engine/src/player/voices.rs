@@ -1,7 +1,6 @@
 use std::collections::VecDeque;
 
-pub const RATE: u32 = 48_000;
-pub const CHANNELS: usize = 2;
+pub use crate::audio::{CHANNELS, SAMPLE_RATE as RATE};
 
 const RAMP_SECS: f32 = 0.015;
 const SILENCE: f32 = 1e-4;

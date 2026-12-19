@@ -1,20 +1,18 @@
-use std::path::Path;
-
 use super::reader::{Item, Reader};
 use super::state::{Event, Shared, State, frame_at};
 use crate::decode::seconds;
 use crate::error::Result;
 
-pub(super) fn run(shared: &Shared, path: &Path) {
-    if let Err(error) = open(shared, path).and_then(|reader| feed(shared, reader)) {
-        shared.emit(Event::Failed(error));
+pub(super) fn run(shared: &Shared) {
+    if let Err(error) = open(shared).and_then(|reader| feed(shared, reader)) {
+        shared.fail(error);
     }
 }
 
-fn open(shared: &Shared, path: &Path) -> Result<Reader> {
-    let reader = Reader::open(path)?;
+fn open(shared: &Shared) -> Result<Reader> {
+    let reader = Reader::open(shared.clip())?;
     let (duration_secs, tracks) = (reader.duration_secs(), reader.track_count());
-    shared.update(|state| state.opened(reader.video().clone(), tracks));
+    shared.update(|state| state.opened(reader.video().clone(), tracks, duration_secs));
     shared.emit(Event::Opened {
         duration_secs,
         tracks,
@@ -28,10 +26,10 @@ fn feed(shared: &Shared, mut reader: Reader) -> Result<()> {
     let mut generation = 0;
     loop {
         let mut state = shared.lock();
-        while !state.closing && state.generation == generation && !state.wants_reading() {
+        while !state.over() && state.generation == generation && !state.wants_reading() {
             shared.wait(&mut state);
         }
-        if state.closing {
+        if state.over() {
             return Ok(());
         }
         let target = (state.generation != generation).then_some(state.clock.secs);
@@ -40,26 +38,12 @@ fn feed(shared: &Shared, mut reader: Reader) -> Result<()> {
         if let Some(target) = target {
             reader.seek(target)?;
         }
-        let item = reader.read();
-        let failure = shared.update(|state| {
-            if state.generation != generation {
-                return None;
-            }
-            match item {
-                Ok(item) => {
-                    store(state, item, end, |ts| frame_at(seconds(ts, base)));
-                    None
-                }
-                Err(error) => {
-                    state.voices.end(0);
-                    state.read_all = true;
-                    Some(error)
-                }
+        let item = reader.read()?;
+        shared.update(|state| {
+            if state.generation == generation {
+                store(state, item, end, |ts| frame_at(seconds(ts, base)));
             }
         });
-        if let Some(error) = failure {
-            shared.emit(Event::Failed(error));
-        }
     }
 }
 

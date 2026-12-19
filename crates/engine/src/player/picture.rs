@@ -18,6 +18,7 @@ use crate::encode::frame_texture;
 use crate::error::{EngineError, Result};
 
 const LONGEST_NAP: Duration = Duration::from_millis(5);
+const MOST_UNREADABLE: u32 = 120;
 
 pub(super) struct Stage {
     pub(super) device: ID3D11Device,
@@ -36,7 +37,7 @@ enum Step {
 }
 
 fn next<T>(state: &mut State, generation: u64, images: &mut Images<T>) -> Step {
-    if state.closing {
+    if state.over() {
         return Step::Close;
     }
     if state.generation != generation {
@@ -46,7 +47,10 @@ fn next<T>(state: &mut State, generation: u64, images: &mut Images<T>) -> Step {
         images.show_again();
     }
     let now = state.clock.position(Hns::now());
-    images.advance(now);
+    let skipped = images.advance(now);
+    if state.primed {
+        state.stats.skipped += skipped;
+    }
     if images.unseen().is_some() && (state.primed || images.settled()) {
         return Step::Show;
     }
@@ -75,18 +79,19 @@ struct Projector<'a> {
     backlog: Backlog,
     images: Images<AVFrame>,
     generation: u64,
+    unreadable: u32,
 }
 
 pub(super) fn run(shared: &Shared, stage: impl FnOnce() -> Result<Stage>) {
     if let Err(error) = project(shared, stage) {
-        shared.emit(Event::Failed(error));
+        shared.fail(error);
     }
 }
 
 fn opened_video(shared: &Shared) -> Option<VideoStream> {
     let mut state = shared.lock();
     loop {
-        if state.closing {
+        if state.over() {
             return None;
         }
         if let Some(video) = &state.video {
@@ -109,6 +114,7 @@ fn project(shared: &Shared, stage: impl FnOnce() -> Result<Stage>) -> Result<()>
         stage,
         images: Images::default(),
         generation: 0,
+        unreadable: 0,
     };
     loop {
         let step = projector.step(&mut shared.lock());
@@ -118,6 +124,7 @@ fn project(shared: &Shared, stage: impl FnOnce() -> Result<Stage>) -> Result<()>
                 projector.decoder.flush();
                 projector.images = Images::default();
                 projector.generation = generation;
+                projector.unreadable = 0;
             }
             Step::Show => projector.show()?,
             Step::Decode(packet) => {
@@ -143,10 +150,19 @@ impl Projector<'_> {
 
     fn decode(&mut self, packet: &AVPacket) -> Result<()> {
         match self.decoder.decode(Some(packet)) {
-            Ok(frames) => self.keep(frames)?,
-            Err(error) => tracing::warn!(%error, "image illisible, passée"),
+            Ok(frames) => {
+                self.unreadable = 0;
+                self.keep(frames)
+            }
+            Err(error) => {
+                self.unreadable += 1;
+                if self.unreadable == MOST_UNREADABLE {
+                    return Err(error);
+                }
+                tracing::warn!(%error, "image illisible, passée");
+                Ok(())
+            }
         }
-        Ok(())
     }
 
     fn drain(&mut self) -> Result<()> {
@@ -156,10 +172,11 @@ impl Projector<'_> {
         }
         self.images.end();
         if self.images.is_empty() {
-            self.shared.update(|state| state.primed = true);
-            self.shared.emit(Event::Failed(EngineError::Mux(
-                "aucune image lisible dans la vidéo".into(),
-            )));
+            let generation = self.generation;
+            self.shared.fail_if(
+                EngineError::Mux("aucune image lisible dans la vidéo".into()),
+                |state| state.generation == generation,
+            );
         }
         Ok(())
     }
@@ -185,8 +202,11 @@ impl Projector<'_> {
         self.painter.paint(frame, &target)?;
         drop(target);
         self.stage.screen.present()?;
+        let on_graphics_card = frame.format == ffi::AV_PIX_FMT_D3D11;
         self.images.mark_shown();
         let first = self.shared.update(|state| {
+            state.stats.shown += 1;
+            state.stats.on_graphics_card = on_graphics_card;
             state.generation == self.generation && !std::mem::replace(&mut state.primed, true)
         });
         if first {
@@ -240,5 +260,31 @@ mod tests {
         state.redraw = true;
         assert!(matches!(next(&mut state, 1, &mut images), Step::Show));
         assert!(!state.redraw);
+    }
+
+    #[test]
+    fn during_playback_the_image_of_the_moment_is_shown_then_the_thread_rests() {
+        let mut state = paused_at(0.0);
+        state.primed = true;
+        state.clock = crate::player::state::Clock {
+            secs: 0.45,
+            at: Hns::now(),
+            limit: 0.45,
+            running: true,
+        };
+        let mut images = Images::default();
+        images.push(0.0, ());
+        images.mark_shown();
+        for at in [0.2, 0.4, 0.6] {
+            images.push(at, ());
+        }
+        assert!(matches!(next(&mut state, 1, &mut images), Step::Show));
+        assert_eq!(images.unseen().map(|(at, ())| *at), Some(0.4));
+        assert_eq!(state.stats.skipped, 1);
+        images.mark_shown();
+        match next(&mut state, 1, &mut images) {
+            Step::Nap(time) => assert_eq!(time, LONGEST_NAP),
+            _ => panic!("the thread should rest"),
+        }
     }
 }

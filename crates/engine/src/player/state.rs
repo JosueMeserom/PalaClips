@@ -1,4 +1,5 @@
 use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
 
 use parking_lot::{Condvar, Mutex, MutexGuard};
 use rsmpeg::avcodec::AVPacket;
@@ -16,8 +17,16 @@ const MAX_WAITING_BYTES: usize = 96 * 1024 * 1024;
 pub enum Event {
     Opened { duration_secs: f64, tracks: usize },
     Shown { at_secs: f64 },
+    Audible(bool),
     Ended,
     Failed(EngineError),
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Stats {
+    pub shown: u64,
+    pub skipped: u64,
+    pub on_graphics_card: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -53,6 +62,9 @@ pub(super) struct State {
     pub(super) primed: bool,
     pub(super) ended: bool,
     pub(super) closing: bool,
+    pub(super) failed: bool,
+    pub(super) duration: f64,
+    pub(super) stats: Stats,
     pub(super) redraw: bool,
     pub(super) gains: Vec<f32>,
     pub(super) voices: Voices,
@@ -71,8 +83,11 @@ impl State {
             primed: false,
             ended: false,
             closing: false,
+            failed: false,
+            duration: f64::INFINITY,
+            stats: Stats::default(),
             redraw: false,
-            gains: gains.to_vec(),
+            gains: bounded(gains),
             voices: Voices::new(&[]),
             video: None,
             packets: VecDeque::new(),
@@ -84,16 +99,26 @@ impl State {
         state
     }
 
-    pub(super) fn opened(&mut self, video: VideoStream, tracks: usize) {
+    pub(super) fn opened(&mut self, video: VideoStream, tracks: usize, duration: f64) {
         self.gains.resize(tracks, 0.0);
         let position = self.voices.position();
         self.voices = Voices::new(&self.gains);
         self.voices.seek(position);
         self.video = Some(video);
+        if duration > 0.0 {
+            self.duration = duration;
+        }
+        if self.clock.secs > self.duration {
+            self.seek(self.duration);
+        }
+    }
+
+    pub(super) fn over(&self) -> bool {
+        self.closing || self.failed
     }
 
     pub(super) fn seek(&mut self, secs: f64) {
-        let secs = secs.max(0.0);
+        let secs = secs.max(0.0).min(self.duration);
         self.generation += 1;
         self.primed = false;
         self.ended = false;
@@ -105,8 +130,10 @@ impl State {
     }
 
     pub(super) fn set_gains(&mut self, gains: &[f32]) {
-        for (known, gain) in self.gains.iter_mut().zip(gains) {
-            *known = *gain;
+        let tracks = self.gains.len();
+        self.gains = bounded(gains);
+        if self.video.is_some() {
+            self.gains.resize(tracks, 0.0);
         }
         self.voices.set_gains(&self.gains);
     }
@@ -129,19 +156,40 @@ impl State {
     }
 }
 
+fn bounded(gains: &[f32]) -> Vec<f32> {
+    let safe = |gain: &f32| {
+        if gain.is_nan() {
+            0.0
+        } else {
+            gain.clamp(0.0, 1.0)
+        }
+    };
+    gains.iter().map(safe).collect()
+}
+
 pub(super) struct Shared {
+    clip: PathBuf,
     state: Mutex<State>,
     changed: Condvar,
     on_event: Box<dyn Fn(Event) + Send + Sync>,
 }
 
 impl Shared {
-    pub(super) fn new(state: State, on_event: Box<dyn Fn(Event) + Send + Sync>) -> Self {
+    pub(super) fn new(
+        clip: &Path,
+        state: State,
+        on_event: Box<dyn Fn(Event) + Send + Sync>,
+    ) -> Self {
         Self {
+            clip: clip.to_path_buf(),
             state: Mutex::new(state),
             changed: Condvar::new(),
             on_event,
         }
+    }
+
+    pub(super) fn clip(&self) -> &Path {
+        &self.clip
     }
 
     pub(super) fn lock(&self) -> MutexGuard<'_, State> {
@@ -165,6 +213,34 @@ impl Shared {
     pub(super) fn emit(&self, event: Event) {
         (self.on_event)(event);
     }
+
+    pub(super) fn fail(&self, error: EngineError) {
+        self.fail_if(error, |_| true);
+    }
+
+    pub(super) fn fail_if(&self, error: EngineError, still: impl FnOnce(&State) -> bool) {
+        let position = self.update(|state| {
+            if state.over() || !still(state) {
+                return None;
+            }
+            let position = state.clock.position(Hns::now());
+            state.clock = Clock::stopped(position);
+            state.playing = false;
+            state.failed = true;
+            Some(position)
+        });
+        let Some(position) = position else {
+            return;
+        };
+        tracing::error!(clip = %self.clip.display(), position, %error, "lecture arrêtée");
+        self.emit(Event::Failed(match error {
+            EngineError::Mux(detail)
+            | EngineError::Encoder(detail)
+            | EngineError::Capture(detail)
+            | EngineError::Audio(detail) => EngineError::Playback(detail),
+            other => other,
+        }));
+    }
 }
 
 pub(super) fn frame_at(secs: f64) -> i64 {
@@ -177,6 +253,10 @@ pub(super) fn secs_at(frame: i64) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    use rsmpeg::avcodec::AVCodecParameters;
+    use rsmpeg::avutil::ra;
+    use rsmpeg::ffi;
+
     use super::*;
 
     #[test]
@@ -209,11 +289,55 @@ mod tests {
         assert!(!state.wants_reading());
     }
 
+    fn video() -> VideoStream {
+        VideoStream {
+            parameters: AVCodecParameters::new(),
+            time_base: ra(1, 30),
+        }
+    }
+
     #[test]
     fn a_track_without_a_chosen_gain_stays_silent() {
         let mut state = State::new(&[0.5], 1.0);
-        state.gains.resize(3, 0.0);
+        state.opened(video(), 3, 5.0);
+        assert_eq!(state.gains, [0.5, 0.0, 0.0]);
+        assert_eq!(state.voices.position(), frame_at(1.0));
         state.set_gains(&[1.0, 0.25]);
         assert_eq!(state.gains, [1.0, 0.25, 0.0]);
+    }
+
+    #[test]
+    fn gains_chosen_before_the_tracks_are_known_are_kept() {
+        let mut state = State::new(&[], 0.0);
+        state.set_gains(&[0.1, f32::NAN, 7.0, -1.0, 0.5]);
+        state.opened(video(), 4, 5.0);
+        assert_eq!(state.gains, [0.1, 0.0, 1.0, 0.0]);
+    }
+
+    #[test]
+    fn the_size_of_the_waiting_images_is_counted_both_ways() {
+        let mut state = State::new(&[], 0.0);
+        for size in [100, 250] {
+            let mut packet = AVPacket::new();
+            // SAFETY: the packet is valid and empty.
+            let status = unsafe { ffi::av_new_packet(packet.as_mut_ptr(), size) };
+            assert_eq!(status, 0);
+            state.push_packet(packet);
+        }
+        assert_eq!(state.waiting_bytes, 350);
+        while state.pop_packet().is_some() {}
+        assert_eq!(state.waiting_bytes, 0);
+    }
+
+    #[test]
+    fn a_failure_from_before_a_seek_changes_nothing() {
+        let silent = Box::new(|event| panic!("{event:?}"));
+        let shared = Shared::new(Path::new("clip.mp4"), State::new(&[], 0.0), silent);
+        let generation = shared.lock().generation;
+        shared.update(|state| state.seek(1.0));
+        shared.fail_if(EngineError::Mux("ancienne".into()), |state| {
+            state.generation == generation
+        });
+        assert!(!shared.lock().over());
     }
 }

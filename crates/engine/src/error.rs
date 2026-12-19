@@ -87,6 +87,9 @@ pub enum EngineError {
     #[error("la capture audio a échoué : {0}")]
     Audio(String),
 
+    #[error("lecture du clip impossible : {0}")]
+    Playback(String),
+
     #[error("la capture audio a échoué : la piste « {0} » s'est arrêtée")]
     TrackStopped(String),
 
@@ -212,6 +215,7 @@ impl EngineError {
             Self::Encoder(detail) => Localized::new("encoder_failed").with("detail", detail),
             Self::Mux(detail) => Localized::new("mux_failed").with("detail", detail),
             Self::Audio(detail) => Localized::new("audio_failed").with("detail", detail),
+            Self::Playback(detail) => Localized::new("playback_failed").with("detail", detail),
             Self::TrackStopped(track) => Localized::new("track_stopped").with("track", track),
             Self::CapturedWindowClosed => Localized::new("captured_window_closed"),
             Self::VideoCaptureStopped => Localized::new("video_capture_stopped"),
