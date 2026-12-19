@@ -13,6 +13,7 @@ pub mod status;
 #[cfg(test)]
 mod testing;
 pub mod updates;
+pub mod view;
 
 pub use app::AppCore;
 pub use shell::{AppEvent, Shell, TrayState};

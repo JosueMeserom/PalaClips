@@ -52,15 +52,51 @@ fn parse(text: &str) -> Value {
     serde_json::from_str(text).unwrap_or(Value::Null)
 }
 
-pub fn text(language: Language, key: &str) -> String {
-    let dictionary = match language {
-        Language::Fr => &*FR,
-        Language::En => &*EN,
+fn lookup(language: Language, key: &str) -> Option<&'static Value> {
+    let dictionary: &'static Value = match language {
+        Language::Fr => &FR,
+        Language::En => &EN,
     };
     key.split('.')
         .try_fold(dictionary, |node, part| node.get(part))
+}
+
+pub fn text(language: Language, key: &str) -> String {
+    lookup(language, key)
         .and_then(Value::as_str)
         .map_or_else(|| key.to_owned(), str::to_owned)
+}
+
+pub fn phrase(language: Language, key: &str, params: &[(&str, Value)]) -> String {
+    let param = |name: &str| {
+        params
+            .iter()
+            .find_map(|(known, value)| (*known == name).then_some(value))
+    };
+    let Some(entry) = lookup(language, key) else {
+        return key.to_owned();
+    };
+    let count = param("count").and_then(Value::as_f64).unwrap_or(0.0);
+    let template = entry.as_str().or_else(|| {
+        entry
+            .get(if is_one(language, count) {
+                "one"
+            } else {
+                "other"
+            })
+            .and_then(Value::as_str)
+    });
+    template.map_or_else(
+        || key.to_owned(),
+        |template| fill(language, template, param),
+    )
+}
+
+fn is_one(language: Language, count: f64) -> bool {
+    match language {
+        Language::Fr => count.abs() < 2.0,
+        Language::En => count.abs() == 1.0,
+    }
 }
 
 pub fn render(language: Language, message: &Localized) -> String {
@@ -68,22 +104,52 @@ pub fn render(language: Language, message: &Localized) -> String {
 }
 
 fn render_code(language: Language, code: &str, params: &Map<String, Value>) -> String {
-    let mut rendered = text(language, &format!("messages.{code}"));
-    for (name, value) in params {
-        let shown = match value {
-            Value::String(value) => value.clone(),
-            Value::Object(nested) => match (
-                nested.get("code").and_then(Value::as_str),
-                nested.get("params").and_then(Value::as_object),
-            ) {
-                (Some(code), Some(params)) => render_code(language, code, params),
-                _ => value.to_string(),
-            },
-            other => other.to_string(),
+    let template = text(language, &format!("messages.{code}"));
+    fill(language, &template, |name| params.get(name))
+}
+
+fn fill<'a>(
+    language: Language,
+    template: &str,
+    param: impl Fn(&str) -> Option<&'a Value>,
+) -> String {
+    let mut filled = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some(start) = rest.find('{') {
+        filled.push_str(&rest[..start]);
+        rest = &rest[start..];
+        let shown = rest.find('}').and_then(|end| {
+            let value = param(&rest[1..end]).filter(|value| !value.is_null())?;
+            Some((end, shown(language, value)))
+        });
+        let consumed = if let Some((end, shown)) = shown {
+            filled.push_str(&shown);
+            end + 1
+        } else {
+            filled.push('{');
+            1
         };
-        rendered = rendered.replace(&format!("{{{name}}}"), &shown);
+        rest = &rest[consumed..];
     }
-    rendered
+    filled.push_str(rest);
+    filled
+}
+
+fn shown(language: Language, value: &Value) -> String {
+    match value {
+        Value::String(value) => value.clone(),
+        Value::Object(nested) => match (
+            nested.get("code").and_then(Value::as_str),
+            nested.get("params").and_then(Value::as_object),
+        ) {
+            (Some(code), Some(params)) => render_code(language, code, params),
+            _ => value.to_string(),
+        },
+        Value::Number(number) if number.is_f64() => number
+            .as_f64()
+            .map_or_else(|| number.to_string(), |number| number.to_string()),
+        other => other.to_string(),
+    }
 }
 
 #[cfg(test)]
@@ -133,5 +199,31 @@ mod tests {
     #[test]
     fn a_missing_key_shows_the_key() {
         assert_eq!(text(Language::En, "tray.nothing"), "tray.nothing");
+    }
+
+    #[test]
+    fn a_text_filled_in_is_never_filled_again() {
+        let message = Localized::new("clip_save_failed").with("reason", "{reason} {count}");
+        assert!(render(Language::En, &message).contains("{reason} {count}"));
+    }
+
+    #[test]
+    fn a_missing_value_leaves_its_placeholder() {
+        assert_eq!(
+            phrase(Language::En, "gallery.count", &[("count", Value::Null)]),
+            "{count} clips"
+        );
+    }
+
+    #[test]
+    fn zero_is_singular_in_french_and_plural_in_english() {
+        let count =
+            |language, count: u32| phrase(language, "gallery.count", &[("count", count.into())]);
+        assert_eq!(count(Language::Fr, 0), "0 clip");
+        assert_eq!(count(Language::Fr, 1), "1 clip");
+        assert_eq!(count(Language::Fr, 2), "2 clips");
+        assert_eq!(count(Language::En, 0), "0 clips");
+        assert_eq!(count(Language::En, 1), "1 clip");
+        assert_eq!(count(Language::En, 2), "2 clips");
     }
 }
