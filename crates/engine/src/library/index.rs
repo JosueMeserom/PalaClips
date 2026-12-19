@@ -346,6 +346,9 @@ impl Library {
                 report.indexed += 1;
             }
         }
+        if !self.root.is_dir() {
+            return Err(EngineError::Library(self.root.display().to_string()));
+        }
         for path in known.keys().map(Path::new) {
             if scan.proves_gone(path) {
                 self.forget(path)?;
@@ -671,6 +674,8 @@ impl Library {
 
 #[cfg(test)]
 mod tests {
+    use std::os::windows::fs::OpenOptionsExt;
+
     use rsmpeg::avcodec::AVPacket;
 
     use super::*;
@@ -842,6 +847,32 @@ mod tests {
         let all = library.query(&ClipQuery::default()).expect("query");
         assert_eq!(names(&all), ["Jeu_a"]);
         assert!(all[0].favorite);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_game_folder_that_cannot_be_read_keeps_its_clips() {
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        let dir = scratch("locked-game");
+        let clips = dir.join("clips");
+        let clip = clips.join("Jeu").join("Jeu_a.mp4");
+        write_clip(&clip, 1, 1);
+        let mut library = library(&dir);
+        library.sync().expect("sync");
+        library.set_favorite(&clip, true).expect("favorite");
+
+        let lock = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+            .open(clips.join("Jeu"))
+            .expect("lock");
+        assert!(std::fs::read_dir(clips.join("Jeu")).is_err());
+        assert_eq!(library.sync().expect("locked").removed, 0);
+        drop(lock);
+
+        library.sync().expect("sync again");
+        assert!(library.favorite(&clip).expect("favorite"));
         std::fs::remove_dir_all(&dir).ok();
     }
 
