@@ -28,8 +28,7 @@ impl Backlog {
         })
     }
 
-    // Reading a corner back is the only wait that covers the video engine; without it, a driver
-    // was measured keeping 100 MB of work queued while seeking.
+    // Only a readback waits for the video engine; one driver kept 100 MB queued without it.
     pub fn hold(&mut self, image: &ID3D11Texture2D, slice: u32) -> Result<()> {
         let mut description = D3D11_TEXTURE2D_DESC::default();
         // SAFETY: the out-pointer is valid for the call.
